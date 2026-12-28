@@ -1,0 +1,4 @@
+add_executable(SleepInfoMathTest SleepInfoMathTest.cpp)
+target_link_libraries(SleepInfoMathTest PRIVATE crosspoint_test_common GTest::gtest_main)
+target_include_directories(SleepInfoMathTest PRIVATE ${REPO_ROOT}/src)
+gtest_discover_tests(SleepInfoMathTest)

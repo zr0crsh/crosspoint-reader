@@ -27,6 +27,8 @@ class SleepActivity final : public Activity {
   void renderLastScreenSleepScreen() const;
   void renderTransparentCustomSleepScreen() const;
   void renderBlankSleepScreen() const;
+  // Built-in information screens (calendar, words, dashboard, moon) and their rotation.
+  void renderInfoSleepScreen(uint8_t mode) const;
 
   bool fromTimeout = false;
   // Cover + Transparent: the cover under the overlay, and the same cover while its gray planes are redrawn.

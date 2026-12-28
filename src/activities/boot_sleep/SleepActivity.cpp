@@ -26,6 +26,7 @@
 
 #include "CrossPointSettings.h"
 #include "CrossPointState.h"
+#include "InfoSleepScreens.h"
 #include "activities/reader/ReaderUtils.h"
 #include "components/UITheme.h"
 #include "fontIds.h"
@@ -806,6 +807,13 @@ void SleepActivity::onEnter() {
       } else {
         return renderCustomSleepScreen();
       }
+    case (CrossPointSettings::SLEEP_SCREEN_MODE::CALENDAR_MONTH):
+    case (CrossPointSettings::SLEEP_SCREEN_MODE::CALENDAR_YEAR):
+    case (CrossPointSettings::SLEEP_SCREEN_MODE::INFO_WORD_OF_DAY):
+    case (CrossPointSettings::SLEEP_SCREEN_MODE::INFO_DASHBOARD):
+    case (CrossPointSettings::SLEEP_SCREEN_MODE::INFO_MOON_PHASE):
+    case (CrossPointSettings::SLEEP_SCREEN_MODE::INFO_ROTATE):
+      return renderInfoSleepScreen(SETTINGS.sleepScreen);
     default:
       return renderDefaultSleepScreen();
   }
@@ -1228,5 +1236,52 @@ void SleepActivity::renderLastScreenSleepScreen() const {
 
 void SleepActivity::renderBlankSleepScreen() const {
   renderer.clearScreen();
+  renderer.displayBuffer(kSleepClean);
+}
+
+// ---- Information sleep screens ----------------------------------------------
+// Calendar, Year in Dots, Word of the Day, Dashboard, Moon Phase, and Rotate,
+// which shows the next of them each time the reader sleeps.
+
+void SleepActivity::renderInfoSleepScreen(const uint8_t mode) const {
+  using Mode = CrossPointSettings::SLEEP_SCREEN_MODE;
+  if (mode == Mode::INFO_ROTATE) {
+    const uint8_t start = APP_STATE.sleepRotateIndex % infosleep::ROTATION_COUNT;
+    for (uint8_t step = 0; step < infosleep::ROTATION_COUNT; ++step) {
+      const uint8_t index = (start + step) % infosleep::ROTATION_COUNT;
+      renderer.clearScreen();
+      // Screens that cannot be shown yet (clock unset, no saved words) are skipped.
+      if (!infosleep::draw(renderer, infosleep::ROTATION[index], false)) continue;
+      APP_STATE.sleepRotateIndex = static_cast<uint8_t>((index + 1) % infosleep::ROTATION_COUNT);
+      APP_STATE.saveToFile();
+      renderer.displayBuffer(kSleepClean);
+      return;
+    }
+    LOG_INF("SLP", "Rotate: no information screen available, using default");
+    return renderDefaultSleepScreen();
+  }
+
+  infosleep::Screen screen = infosleep::Screen::Calendar;
+  switch (mode) {
+    case Mode::CALENDAR_YEAR:
+      screen = infosleep::Screen::YearInDots;
+      break;
+    case Mode::INFO_WORD_OF_DAY:
+      screen = infosleep::Screen::WordOfTheDay;
+      break;
+    case Mode::INFO_DASHBOARD:
+      screen = infosleep::Screen::Dashboard;
+      break;
+    case Mode::INFO_MOON_PHASE:
+      screen = infosleep::Screen::MoonPhase;
+      break;
+    default:
+      break;
+  }
+  renderer.clearScreen();
+  if (!infosleep::draw(renderer, screen, true)) {
+    LOG_INF("SLP", "Information sleep screen needs the clock set; using default");
+    return renderDefaultSleepScreen();
+  }
   renderer.displayBuffer(kSleepClean);
 }

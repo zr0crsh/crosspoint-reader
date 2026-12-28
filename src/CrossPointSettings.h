@@ -35,6 +35,12 @@ class CrossPointSettings : public PersistableStore<CrossPointSettings> {
     QUICK_RESUME = 6,
     TRANSPARENT_CUSTOM = 7,
     COVER_TRANSPARENT = 8,
+    CALENDAR_MONTH = 9,  // Month calendar with today highlighted (needs the clock set)
+    CALENDAR_YEAR = 10,  // The year as dots, one per day
+    INFO_WORD_OF_DAY = 11,  // A saved dictionary lookup, chosen by date
+    INFO_DASHBOARD = 12,    // Date, current book, reading time and moon
+    INFO_MOON_PHASE = 13,   // Moon shape, name and next full/new moon
+    INFO_ROTATE = 14,       // Next information screen on each sleep
     SLEEP_SCREEN_MODE_COUNT
   };
   enum SLEEP_SCREEN_COVER_MODE { FIT = 0, CROP = 1, SLEEP_SCREEN_COVER_MODE_COUNT };
