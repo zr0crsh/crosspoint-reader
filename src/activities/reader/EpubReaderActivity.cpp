@@ -29,7 +29,6 @@
 
 #include "../../util/BookmarkFile.h"
 #include "BookFontSystem.h"
-#include "BookGroupingLanguageSelectActivity.h"
 #include "BookmarkEntry.h"
 #include "ChapterBuildGate.h"
 #include "ClipSelectionActivity.h"
@@ -1483,18 +1482,6 @@ void EpubReaderActivity::onReaderMenuConfirm(EpubReaderMenuActivity::MenuAction 
     case EpubReaderMenuActivity::MenuAction::RSVP_MODE: {
       switchToRsvp();
       return;
-    }
-    case EpubReaderMenuActivity::MenuAction::GROUPING_LANGUAGE: {
-      const auto current = epub->getGroupingLanguagePreference().load();
-      auto selector =
-          makeUniqueNoThrow<BookGroupingLanguageSelectActivity>(renderer, mappedInput, epub->getCachePath(), current);
-      if (!selector) {
-        LOG_ERR("ERS", "OOM: grouping language selector");
-        openReaderMenu();
-        return;
-      }
-      startActivityForResult(std::move(selector), [this](const ActivityResult&) { openReaderMenu(); });
-      break;
     }
     case EpubReaderMenuActivity::MenuAction::DISPLAY_QR: {
       if (section && section->currentPage >= 0 && section->currentPage < section->pageCount) {

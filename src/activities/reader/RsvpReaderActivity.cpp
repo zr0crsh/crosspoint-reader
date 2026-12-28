@@ -346,9 +346,8 @@ bool RsvpReaderActivity::loadBook() {
 #else
       prepareGroupingFonts();
 #endif
-  const auto storedGroupingChoice =
-      static_cast<rsvp::GroupingLanguageChoice>(static_cast<uint8_t>(epub->getGroupingLanguagePreference().load()));
-  const auto groupingLanguage = rsvp::resolveGroupingLanguage(storedGroupingChoice, epub->getLanguage());
+  // English-only build: short-word grouping always uses the English word list.
+  const auto groupingLanguage = rsvp::GroupingLanguage::English;
 #if defined(CROSSPOINT_RSVP_WINDOW_DIAGNOSTIC) && CROSSPOINT_RSVP_WINDOW_DIAGNOSTIC
   session = makeUniqueNoThrow<rsvp::RsvpSession>(windowFixtureSource, rsvp::ResumeAnchor{}, pacing, groupingEnabled,
                                                  &RsvpReaderActivity::fitPresentationGroup, this, groupingLanguage);
@@ -476,9 +475,7 @@ void RsvpReaderActivity::applySettings() {
   pacing.sentencePausePercent = static_cast<uint16_t>(SETTINGS.rsvpSentencePauseTenths) * 10;
   pacing.paragraphPausePercent = static_cast<uint16_t>(SETTINGS.rsvpParagraphPauseTenths) * 10;
   if (session) {
-    const auto storedGroupingChoice =
-        static_cast<rsvp::GroupingLanguageChoice>(static_cast<uint8_t>(epub->getGroupingLanguagePreference().load()));
-    const auto groupingLanguage = rsvp::resolveGroupingLanguage(storedGroupingChoice, epub->getLanguage());
+    const auto groupingLanguage = rsvp::GroupingLanguage::English;
     applyDecision(session->configureWhilePaused(pacing,
 #if defined(CROSSPOINT_RSVP_WINDOW_DIAGNOSTIC) && CROSSPOINT_RSVP_WINDOW_DIAGNOSTIC
                                                 false,
@@ -493,8 +490,7 @@ void RsvpReaderActivity::applySettings() {
 }
 
 void RsvpReaderActivity::openSettings() {
-  auto settings = makeUniqueNoThrow<SettingsActivity>(renderer, mappedInput, SettingsSection::Reader,
-                                                    ControlsGroup::Root, epub->getCachePath());
+  auto settings = makeUniqueNoThrow<SettingsActivity>(renderer, mappedInput, SettingsSection::Reader);
   if (!settings) {
     LOG_ERR("RSVP", "OOM: settings activity");
     return;

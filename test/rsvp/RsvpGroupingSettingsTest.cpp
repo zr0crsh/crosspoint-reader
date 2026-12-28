@@ -50,7 +50,7 @@ TEST(RsvpShortWordGroupingSettings, RegistersPersistedReaderToggle) {
   EXPECT_NE(contents.find("rsvp::SHORT_WORD_GROUPING_SETTING_KEY"), std::string::npos);
 }
 
-TEST(RsvpShortWordGroupingSettings, LabelIsTranslatedInEnglishAndRussian) {
+TEST(RsvpShortWordGroupingSettings, LabelIsTranslatedInEnglish) {
   const auto translation = [](const std::filesystem::path& path) {
     std::ifstream source(path);
     return std::string((std::istreambuf_iterator<char>(source)), std::istreambuf_iterator<char>());
@@ -58,9 +58,7 @@ TEST(RsvpShortWordGroupingSettings, LabelIsTranslatedInEnglishAndRussian) {
   const auto translations =
       std::filesystem::path(__FILE__).parent_path().parent_path().parent_path() / "lib" / "I18n" / "translations";
   const std::string english = translation(translations / "english.yaml");
-  const std::string russian = translation(translations / "russian.yaml");
   EXPECT_NE(english.find("STR_RSVP_SHORT_WORD_GROUPING: \"Group short function words\""), std::string::npos);
-  EXPECT_NE(russian.find("STR_RSVP_SHORT_WORD_GROUPING: \"Группировать короткие служебные слова\""), std::string::npos);
 }
 
 }  // namespace

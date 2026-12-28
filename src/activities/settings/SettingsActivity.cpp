@@ -43,7 +43,6 @@
 #include "components/UITheme.h"
 #include "components/UIThemeTokens.h"
 #include "components/UiAppHelpers.h"
-#include "activities/reader/BookGroupingLanguageSelectActivity.h"
 #include "fontIds.h"
 #include "util/PluginEvents.h"
 
@@ -149,9 +148,6 @@ void SettingsActivity::rebuildSettings() {
   addAction(SettingsSection::Display, StrId::STR_HOME_LAUNCHER, SettingAction::HomeApp);
 #endif
   addAction(SettingsSection::Reader, StrId::STR_TEXT_SETTINGS, SettingAction::TextSettings);
-  if (!bookCachePath.empty()) {
-    addAction(SettingsSection::Reader, StrId::STR_RSVP_GROUPING_LANGUAGE, SettingAction::GroupingLanguage);
-  }
   addAction(SettingsSection::Reader, StrId::STR_MANAGE_FONTS, SettingAction::DownloadFonts);
   if (section == SettingsSection::Controls) {
     // Remapping assigns four roles to four distinct physical front keys.
@@ -248,12 +244,8 @@ void SettingsActivity::rebuildSettings() {
 }
 
 SettingsActivity::SettingsActivity(GfxRenderer& renderer, MappedInputManager& mappedInput,
-                                   const SettingsSection section, const ControlsGroup controlsGroup,
-                                   std::string bookCachePath)
-    : UiListActivity("Settings", renderer, mappedInput),
-      section(section),
-      controlsGroup(controlsGroup),
-      bookCachePath(std::move(bookCachePath)) {}
+                                   const SettingsSection section, const ControlsGroup controlsGroup)
+    : UiListActivity("Settings", renderer, mappedInput), section(section), controlsGroup(controlsGroup) {}
 
 void SettingsActivity::onEnter() {
   UiListActivity::onEnter();
@@ -661,16 +653,6 @@ void SettingsActivity::toggleSelectedSetting() {
           LOG_ERR("SETTINGS", "OOM: AboutActivity");
         }
         break;
-      case SettingAction::GroupingLanguage: {
-        auto selector = makeUniqueNoThrow<BookGroupingLanguageSelectActivity>(
-            renderer, mappedInput, bookCachePath, BookGroupingLanguagePreference(bookCachePath).load());
-        if (selector) {
-          startActivityForResult(std::move(selector), [this](const ActivityResult&) { requestUpdate(); });
-        } else {
-          LOG_ERR("SETTINGS", "OOM: grouping language selector");
-        }
-        break;
-      }
       case SettingAction::None:
         // Do nothing
         break;
