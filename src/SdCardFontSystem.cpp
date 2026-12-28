@@ -1058,20 +1058,3 @@ void SdCardFontSystem::loadTtfFamily(const SdCardFontFamilyInfo& family, GfxRend
 }
 
 #endif  // CROSSPOINT_VECTOR_FONTS
-
-int SdCardFontSystem::loadSmallerReaderFont(GfxRenderer& /*renderer*/) {
-  const std::string& familyName = manager_.currentFamilyName();
-  if (familyName.empty()) return 0;
-  const auto* family = registry_.findFamily(familyName);
-  if (!family || family->vector) return 0;
-  const int readerFontId = manager_.getFontId(familyName);
-  if (readerFontId == 0) return 0;
-  const uint8_t currentSize = manager_.currentPointSize();
-  uint8_t smaller = 0;
-  for (const auto& file : family->files) {
-    if (file.pointSize != 0 && file.pointSize < currentSize && file.pointSize > smaller) smaller = file.pointSize;
-  }
-  if (smaller == 0) return readerFontId;
-  const int id = variantFontId(readerFontId, smaller);
-  return loadCpfontVariant(*family, smaller, id) ? id : readerFontId;
-}

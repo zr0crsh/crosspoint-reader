@@ -202,6 +202,8 @@ constexpr SettingDef SETTINGS_TABLE[] = {
           "rsvpPaceWpm", StrId::STR_CAT_READER),
     value(StrId::STR_RSVP_FONT_SIZE, &S::rsvpFontSize,
           {S::RSVP_FONT_SIZE_MIN, S::RSVP_FONT_SIZE_MAX, S::RSVP_FONT_SIZE_STEP}, "rsvpFontSize", StrId::STR_CAT_READER),
+    choice(StrId::STR_RSVP_ORIENTATION, &S::rsvpOrientation, ORIENTATION_IDS, "rsvpOrientation",
+           StrId::STR_CAT_READER),
     choice(StrId::STR_RSVP_GUIDES, &S::rsvpGuideStyle, LABELS<StrId::STR_RSVP_GUIDES_OFF, StrId::STR_RSVP_GUIDES_ON>,
            "rsvpGuideStyle", StrId::STR_CAT_READER),
     toggle(StrId::STR_RSVP_SHORT_WORD_GROUPING, &S::rsvpShortWordGroupingEnabled, rsvp::SHORT_WORD_GROUPING_SETTING_KEY,

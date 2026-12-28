@@ -424,31 +424,31 @@ bool RsvpReaderActivity::loadBook() {
 }
 
 bool RsvpReaderActivity::prepareGroupingFonts() {
-  bool groupingEnabled = SETTINGS.rsvpShortWordGroupingEnabled != 0;
-  bool contextUsesSdFont = false;
-  if (groupingEnabled) {
-    for (int pointSize = SETTINGS.rsvpFontSize; pointSize >= CrossPointSettings::RSVP_FONT_SIZE_MIN;
-         pointSize -= CrossPointSettings::RSVP_FONT_SIZE_STEP) {
-      if (renderer.isSdCardFont(SETTINGS.getReaderFontIdAtSize(static_cast<uint8_t>(pointSize)))) {
-        contextUsesSdFont = true;
-        break;
-      }
-    }
-  }
-  if (groupingEnabled && contextUsesSdFont) {
-    smallerSdFontId = sdFontSystem.loadSmallerReaderFont(renderer);
-    if (smallerSdFontId == 0) {
-      LOG_ERR("RSVP", "Unable to prepare smaller SD font; disabling grouping");
-      groupingEnabled = false;
-    }
-  }
-  return groupingEnabled;
+  // Companion words use a smaller size of the same family (rsvpFontIdAt), so
+  // every family supports grouping; nothing extra has to be loaded up front.
+  return SETTINGS.rsvpShortWordGroupingEnabled != 0;
+}
+
+void RsvpReaderActivity::applyInitialOrientation() {
+  ReaderUtils::applyOrientation(renderer, SETTINGS.rsvpOrientation);
+}
+
+int RsvpReaderActivity::rsvpFontIdAt(const int pointSize) const {
+  const int readerFontId = SETTINGS.getReaderFontId();
+  const int basePointSize = SETTINGS.fontPointSize != 0 ? SETTINGS.fontPointSize : 14;
+  const float scale = static_cast<float>(pointSize) / static_cast<float>(basePointSize);
+  // resolveFontVariant() loads a TrueType size on demand (cached, LRU-bounded
+  // by SdCardFontSystem) and maps built-in or .cpfont families to the nearest
+  // installed size. 0 means no variant: fall back to the reader font itself.
+  const int variant = renderer.resolveFontVariant(readerFontId, scale);
+  return variant != 0 ? variant : readerFontId;
 }
 
 void RsvpReaderActivity::applySettings() {
   RenderLock lock;
   sdFontSystem.ensureLoaded(renderer);
   applyInitialOrientation();
+  bandLineHeight = renderer.getLineHeight(rsvpFontIdAt(SETTINGS.rsvpFontSize));
   rsvp::RsvpPacingConfig pacing;
   pacing.paceWpm = SETTINGS.rsvpPaceWpm;
   pacing.maximumWpm = pacing.safeMaximumWpm = CrossPointSettings::rsvpMaximumPaceWpm();
@@ -1292,14 +1292,10 @@ bool RsvpReaderActivity::measurePresentationGroup(const rsvp::PreparedWord& word
     return false;
   }
 
-  int marginTop = 0;
-  int marginRight = 0;
-  int marginBottom = 0;
-  int marginLeft = 0;
-  renderer.getOrientedViewableTRBL(&marginTop, &marginRight, &marginBottom, &marginLeft);
+  const HudLayout hud = hudLayout();
   groupLayoutInput = {};
-  groupLayoutInput.leftBound = marginLeft + 12;
-  groupLayoutInput.rightBound = renderer.getScreenWidth() - marginRight - 12;
+  groupLayoutInput.leftBound = hud.left + 12;
+  groupLayoutInput.rightBound = hud.right - 12;
   groupLayoutInput.focusX = (groupLayoutInput.leftBound + groupLayoutInput.rightBound) / 2;
   const char* frameText[3] = {word.text};
   size_t frameTextCount = 1;
@@ -1312,9 +1308,17 @@ bool RsvpReaderActivity::measurePresentationGroup(const rsvp::PreparedWord& word
 
   rsvp::RsvpWordLayout active;
   int resolvedPointSize = 0;
-  for (int pointSize = SETTINGS.rsvpFontSize; pointSize >= CrossPointSettings::RSVP_FONT_SIZE_MIN;
-       pointSize -= CrossPointSettings::RSVP_FONT_SIZE_STEP) {
-    activeFontId = SETTINGS.getReaderFontIdAtSize(static_cast<uint8_t>(pointSize));
+  // Shrink only when a word would not fit. Few, widely spaced candidates keep
+  // the number of TrueType sizes rendered (and cached) small.
+  const int configured = SETTINGS.rsvpFontSize;
+  const int candidates[] = {configured, configured * 4 / 5, configured * 2 / 3, configured / 2,
+                            CrossPointSettings::RSVP_FONT_SIZE_MIN};
+  int previousCandidate = 0;
+  for (int pointSize : candidates) {
+    pointSize = std::max<int>(pointSize, CrossPointSettings::RSVP_FONT_SIZE_MIN);
+    if (pointSize == previousCandidate) continue;
+    previousCandidate = pointSize;
+    activeFontId = rsvpFontIdAt(pointSize);
     renderer.ensureSdCardFontReady(activeFontId, frameText, frameTextCount, 0x03);
     groupLayoutInput.prefixAdvance = renderer.getTextAdvanceX(activeFontId, prefixBuffer, EpdFontFamily::REGULAR);
     groupLayoutInput.pivotAdvance = renderer.getTextAdvanceX(activeFontId, pivotBuffer, EpdFontFamily::BOLD);
@@ -1330,11 +1334,7 @@ bool RsvpReaderActivity::measurePresentationGroup(const rsvp::PreparedWord& word
 
   companionFontId = activeFontId;
   if (frameTextCount > 1) {
-    companionFontId = renderer.isSdCardFont(activeFontId)
-                          ? smallerSdFontId
-                          : SETTINGS.getReaderFontIdAtSize(static_cast<uint8_t>(
-                                std::max<int>(CrossPointSettings::RSVP_FONT_SIZE_MIN,
-                                              resolvedPointSize - CrossPointSettings::RSVP_FONT_SIZE_STEP)));
+    companionFontId = rsvpFontIdAt(std::max<int>(CrossPointSettings::RSVP_FONT_SIZE_MIN, resolvedPointSize * 3 / 4));
     if (companionFontId == 0) return false;
     renderer.ensureSdCardFontReady(companionFontId, frameText, frameTextCount,
                                    static_cast<uint8_t>(companionFontId == activeFontId ? 0x03 : 0x01));
@@ -1369,47 +1369,26 @@ bool RsvpReaderActivity::drawPreparedWord(const rsvp::PreparedWord& word, const 
   // Membership was resolved by the session before source consumption.
   if (group && (groupLayout.begin != 0 || groupLayout.end != group->count)) return false;
 
-  int marginTop = 0;
-  int marginRight = 0;
-  int marginBottom = 0;
-  int marginLeft = 0;
-  renderer.getOrientedViewableTRBL(&marginTop, &marginRight, &marginBottom, &marginLeft);
-  const int usableBottom = renderer.getScreenHeight() - marginBottom;
+  const HudLayout hud = hudLayout();
   const int lineHeight = renderer.getLineHeight(activeFontId);
-  const int reservedBottom = controlPanel ? controlPanel->reservedHeight() : 0;
-  const int y = marginTop + (usableBottom - reservedBottom - marginTop - lineHeight) / 2;
+  const int y = (hud.bandTop + hud.bandBottom - lineHeight) / 2;
   const int companionY = y + (lineHeight - renderer.getLineHeight(companionFontId)) / 2;
-  // Advances do not bound arbitrary SD-font ink overhangs. Use the complete
-  // RSVP line width and only narrow vertically; this remains bounded while
-  // guaranteeing that old and new companion/active glyph tails are covered.
+  lastFrameWordCount = group ? group->count : 1;
   int regionLeft = groupLayoutInput.leftBound;
   int regionRight = groupLayoutInput.rightBound;
-  int regionTop = y;
-  int regionBottom = y + lineHeight;
+  int regionTop = hud.bandTop;
+  int regionBottom = hud.bandBottom + 1;
   if (group) {
     for (uint8_t index = 0; index < group->count; ++index) {
       if (index == group->activeIndex) continue;
       renderer.drawText(companionFontId, groupLayout.positions[index], companionY, group->tokens[index].text, true,
                         EpdFontFamily::REGULAR);
-      regionTop = std::min(regionTop, companionY);
-      regionBottom = std::max(regionBottom, companionY + renderer.getLineHeight(companionFontId));
     }
   }
   renderer.drawText(activeFontId, groupLayout.active.prefixX, y, prefixBuffer, true, EpdFontFamily::REGULAR);
   renderer.drawText(activeFontId, groupLayout.active.pivotX, y, pivotBuffer, true, EpdFontFamily::BOLD);
   renderer.drawText(activeFontId, groupLayout.active.suffixX, y, suffixBuffer, true, EpdFontFamily::REGULAR);
-
-  if (SETTINGS.rsvpGuideStyle != CrossPointSettings::RSVP_GUIDES_OFF) {
-    const int focusX = groupLayoutInput.focusX;
-    const int upperTop = std::max(marginTop, y - 22);
-    const int upperBottom = std::max(marginTop, y - 8);
-    const int lowerTop = std::min(usableBottom - 1, y + lineHeight + 8);
-    const int lowerBottom = std::min(usableBottom - 1, y + lineHeight + 22);
-    renderer.drawLine(focusX, upperTop, focusX, upperBottom, 2, true);
-    renderer.drawLine(focusX, lowerTop, focusX, lowerBottom, 2, true);
-    regionTop = std::min(regionTop, upperTop);
-    regionBottom = std::max(regionBottom, lowerBottom + 1);
-  }
+  drawReticle(hud, groupLayoutInput.focusX);
   static constexpr int REGION_PADDING = 12;
   setDrawnRegion(regionLeft - REGION_PADDING, regionTop - REGION_PADDING, regionRight + REGION_PADDING,
                  regionBottom + REGION_PADDING);
@@ -1567,27 +1546,223 @@ void RsvpReaderActivity::drawStatus() const {
 #else
 #ifdef CROSSRSVP_MANUAL_SPEED_DIAGNOSTICS
   char status[128];
-#else
-  char status[48];
-#endif
-  const char* stateText = currentDecision.state == rsvp::State::Playing ? tr(STR_RSVP_PLAYING) : tr(STR_RSVP_PAUSED);
-#ifdef CROSSRSVP_MANUAL_SPEED_DIAGNOSTICS
-  snprintf(status, sizeof(status), tr(STR_RSVP_SPEED_MODE), stateText, static_cast<unsigned>(currentDecision.paceWpm));
-#else
-  snprintf(status, sizeof(status), "%s  %u", stateText, static_cast<unsigned>(currentDecision.paceWpm));
-#endif
-  renderer.drawCenteredText(SMALL_FONT_ID, 12, status);
-#ifdef CROSSRSVP_MANUAL_SPEED_DIAGNOSTICS
   snprintf(status, sizeof(status), tr(STR_RSVP_SPEED_METRICS),
            static_cast<unsigned>(speedProbe.actualFramesPerMinute()),
            static_cast<unsigned long>(speedProbe.averageFastMs()));
-  renderer.drawCenteredText(SMALL_FONT_ID, 15 + renderer.getLineHeight(SMALL_FONT_ID), status);
+  renderer.drawCenteredText(SMALL_FONT_ID, 2, status);
 #endif
-  const char* hint = isSkippableNonTextPause(currentDecision.pauseReason) ? tr(STR_RSVP_HINT_BOUNDARY_SKIP)
-                                                                          : tr(STR_RSVP_HINT_MODE_SWITCH);
-  renderer.drawCenteredText(SMALL_FONT_ID, renderer.getScreenHeight() - renderer.getLineHeight(SMALL_FONT_ID) - 12,
-                            hint);
+  drawHud(hudLayout());
 #endif
+}
+
+// ---- Screen layout ----------------------------------------------------------
+// Modeled on AllanBinder/ereader (Apache-2.0, https://github.com/AllanBinder/ereader):
+// a header bar, a ruled reticle around the word band, a segmented progress bar
+// and an inverted status tag. Words stay centered on their focus letter.
+
+namespace {
+constexpr int HUD_INSET = 20;
+constexpr int RETICLE_TICK_STEP = 20;
+constexpr int RETICLE_MAJOR_STEP = 100;
+constexpr int RETICLE_TRIANGLE = 18;
+constexpr int RETICLE_FIXATION_TICK = 18;
+constexpr int RETICLE_GAP = 16;
+// HTML bytes per visible character, used to turn a word offset into a share of
+// the chapter's byte size for the progress estimate.
+constexpr float BYTES_PER_VISIBLE_CHAR = 1.3f;
+constexpr float VISIBLE_CHARS_PER_WORD = 6.0f;
+
+void asciiUpper(char* text) {
+  for (char* c = text; *c != '\0'; ++c) {
+    if (*c >= 'a' && *c <= 'z') *c = static_cast<char>(*c - 'a' + 'A');
+  }
+}
+
+// Removes the last UTF-8 codepoint of a NUL-terminated buffer.
+void popLastCodepoint(char* text) {
+  size_t length = strlen(text);
+  if (length == 0) return;
+  --length;
+  while (length > 0 && (static_cast<unsigned char>(text[length]) & 0xC0) == 0x80) --length;
+  text[length] = '\0';
+}
+}  // namespace
+
+void RsvpReaderActivity::drawTracked(const int fontId, const int x, const int y, const char* text,
+                                     const EpdFontFamily::Style style, const int8_t tracking) const {
+  renderer.drawText(fontId, x, y, text, true, style, BidiUtils::BidiBaseDir::AUTO, tracking);
+}
+
+int RsvpReaderActivity::trackedWidth(const int fontId, const char* text, const EpdFontFamily::Style style,
+                                     const int8_t tracking) const {
+  return renderer.getTextAdvanceX(fontId, text, style, tracking);
+}
+
+RsvpReaderActivity::HudLayout RsvpReaderActivity::hudLayout() const {
+  int marginTop = 0;
+  int marginRight = 0;
+  int marginBottom = 0;
+  int marginLeft = 0;
+  renderer.getOrientedViewableTRBL(&marginTop, &marginRight, &marginBottom, &marginLeft);
+  const int reservedBottom = controlPanel ? controlPanel->reservedHeight() : 0;
+  const int labelHeight = renderer.getLineHeight(UI_10_FONT_ID);
+
+  HudLayout hud;
+  hud.left = marginLeft + HUD_INSET;
+  hud.right = renderer.getScreenWidth() - marginRight - HUD_INSET;
+  hud.top = marginTop + 10;
+  hud.bottom = renderer.getScreenHeight() - marginBottom - 10 - reservedBottom;
+  hud.headerY = hud.top;
+  hud.statusH = labelHeight + 8;
+  hud.statusY = hud.bottom - hud.statusH;
+  hud.barH = 12;
+  hud.barY = hud.statusY - 18 - hud.barH;
+  hud.progressLabelY = hud.barY - 6 - labelHeight;
+
+  // The band is sized from the configured word size, not the frame's, so the
+  // rules stay put while a long word steps down a size.
+  const int regionTop = hud.headerY + labelHeight + RETICLE_TRIANGLE + 12;
+  const int regionBottom = hud.progressLabelY - RETICLE_TRIANGLE - 12;
+  const int wordHeight = bandLineHeight > 0 ? bandLineHeight : 60;
+  const int wanted = wordHeight + 2 * (RETICLE_FIXATION_TICK + RETICLE_GAP);
+  const int bandHeight = std::max(40, std::min(wanted, regionBottom - regionTop));
+  const int center = (regionTop + regionBottom) / 2;
+  hud.bandTop = center - bandHeight / 2;
+  hud.bandBottom = hud.bandTop + bandHeight;
+  return hud;
+}
+
+void RsvpReaderActivity::drawReticle(const HudLayout& hud, const int focusX) const {
+  renderer.drawLine(hud.left, hud.bandTop, hud.right, hud.bandTop, true);
+  renderer.drawLine(hud.left, hud.bandBottom, hud.right, hud.bandBottom, true);
+  const bool guides = SETTINGS.rsvpGuideStyle != CrossPointSettings::RSVP_GUIDES_OFF;
+  for (int x = hud.left; x <= hud.right; x += RETICLE_TICK_STEP) {
+    if (guides && std::abs(x - focusX) < 16) continue;
+    const int length = ((x - hud.left) % RETICLE_MAJOR_STEP == 0) ? 10 : 4;
+    renderer.drawLine(x, hud.bandTop - length, x, hud.bandTop, true);
+    renderer.drawLine(x, hud.bandBottom, x, hud.bandBottom + length, true);
+  }
+  // Corner brackets turning into the band.
+  for (const int x : {hud.left, hud.right}) {
+    renderer.fillRect(x - 1, hud.bandTop, 3, 14, true);
+    renderer.fillRect(x - 1, hud.bandBottom - 13, 3, 14, true);
+  }
+  if (!guides) return;
+  // Pointers outside the rules and fixation ticks inside them mark the focus letter.
+  const int halfWidth = RETICLE_TRIANGLE * 9 / 20;
+  const int upperX[] = {focusX - halfWidth, focusX + halfWidth, focusX};
+  const int upperY[] = {hud.bandTop - RETICLE_TRIANGLE, hud.bandTop - RETICLE_TRIANGLE, hud.bandTop - 4};
+  renderer.fillPolygon(upperX, upperY, 3, true);
+  const int lowerY[] = {hud.bandBottom + RETICLE_TRIANGLE, hud.bandBottom + RETICLE_TRIANGLE, hud.bandBottom + 4};
+  renderer.fillPolygon(upperX, lowerY, 3, true);
+  renderer.fillRect(focusX - 1, hud.bandTop, 3, RETICLE_FIXATION_TICK, true);
+  renderer.fillRect(focusX - 1, hud.bandBottom - RETICLE_FIXATION_TICK + 1, 3, RETICLE_FIXATION_TICK, true);
+}
+
+float RsvpReaderActivity::bookProgress() const {
+  if (currentDecision.state == rsvp::State::Finished) return 1.0f;
+  if (!epub || !session) return 0.0f;
+  const rsvp::ResumeAnchor anchor = session->currentAnchor();
+  if (!anchor.valid || anchor.spineIndex >= epub->getSpineItemsCount()) return 0.0f;
+  const size_t before = anchor.spineIndex > 0 ? epub->getCumulativeSpineItemSize(anchor.spineIndex - 1) : 0;
+  const size_t chapterBytes = epub->getCumulativeSpineItemSize(anchor.spineIndex) - before;
+  const float withinChapter =
+      chapterBytes == 0
+          ? 0.0f
+          : std::min(1.0f, static_cast<float>(anchor.visibleTextOffset) * BYTES_PER_VISIBLE_CHAR /
+                               static_cast<float>(chapterBytes));
+  return std::clamp(epub->calculateProgress(anchor.spineIndex, withinChapter), 0.0f, 1.0f);
+}
+
+void RsvpReaderActivity::drawHud(const HudLayout& hud) const {
+  constexpr int8_t LABEL_TRACKING = 2;
+  constexpr int8_t SMALL_TRACKING = 1;
+  const int labelHeight = renderer.getLineHeight(UI_10_FONT_ID);
+  char text[96];
+
+  // Header: square + SPEED READ, centered title, words / speed / chapter.
+  renderer.fillRect(hud.left, hud.headerY + labelHeight / 2 - 5, 9, 9, true);
+  const int labelX = hud.left + 18;
+  const char* title = tr(STR_RSVP_HUD_TITLE);
+  drawTracked(UI_10_FONT_ID, labelX, hud.headerY, title, EpdFontFamily::BOLD, LABEL_TRACKING);
+  const rsvp::ResumeAnchor anchor = session ? session->currentAnchor() : rsvp::ResumeAnchor{};
+  const unsigned chapter = anchor.valid ? static_cast<unsigned>(anchor.spineIndex) + 1 : 1;
+  const unsigned chapters = epub ? static_cast<unsigned>(std::max(1, epub->getSpineItemsCount())) : 1;
+  snprintf(text, sizeof(text), tr(STR_RSVP_HUD_RATE), static_cast<unsigned>(lastFrameWordCount),
+           static_cast<unsigned>(currentDecision.paceWpm), chapter, chapters);
+  const int rateWidth = trackedWidth(UI_10_FONT_ID, text, EpdFontFamily::BOLD, SMALL_TRACKING);
+  const int rateX = hud.right - rateWidth;
+  drawTracked(UI_10_FONT_ID, rateX, hud.headerY, text, EpdFontFamily::BOLD, SMALL_TRACKING);
+  const int gapLeft = labelX + trackedWidth(UI_10_FONT_ID, title, EpdFontFamily::BOLD, LABEL_TRACKING) + 24;
+  const int gapRight = rateX - 24;
+  if (epub && gapRight - gapLeft > 40) {
+    snprintf(text, sizeof(text), "%s", epub->getTitle().c_str());
+    asciiUpper(text);
+    while (text[0] != '\0' &&
+           trackedWidth(UI_10_FONT_ID, text, EpdFontFamily::BOLD, LABEL_TRACKING) > gapRight - gapLeft) {
+      popLastCodepoint(text);
+    }
+    const int titleWidth = trackedWidth(UI_10_FONT_ID, text, EpdFontFamily::BOLD, LABEL_TRACKING);
+    drawTracked(UI_10_FONT_ID, gapLeft + (gapRight - gapLeft - titleWidth) / 2, hud.headerY, text,
+                EpdFontFamily::BOLD, LABEL_TRACKING);
+  }
+
+  // Progress: label and percent over a segmented bar with quarter marks.
+  const float progress = bookProgress();
+  drawTracked(UI_10_FONT_ID, hud.left, hud.progressLabelY, tr(STR_RSVP_HUD_PROGRESS), EpdFontFamily::BOLD,
+              LABEL_TRACKING);
+  snprintf(text, sizeof(text), "%u%%", static_cast<unsigned>(progress * 100.0f + 0.5f));
+  drawTracked(UI_10_FONT_ID, hud.right - trackedWidth(UI_10_FONT_ID, text, EpdFontFamily::BOLD, LABEL_TRACKING),
+              hud.progressLabelY, text, EpdFontFamily::BOLD, LABEL_TRACKING);
+  const int barWidth = hud.right - hud.left;
+  renderer.drawRect(hud.left, hud.barY, barWidth, hud.barH, true);
+  const int fillTo = hud.left + 3 + static_cast<int>(static_cast<float>(barWidth - 6) * progress);
+  for (int x = hud.left + 3; x + 6 <= fillTo; x += 9) renderer.fillRect(x, hud.barY + 3, 6, hud.barH - 6, true);
+  for (int quarter = 1; quarter < 4; ++quarter) {
+    const int x = hud.left + barWidth * quarter / 4;
+    renderer.drawLine(x, hud.barY + hud.barH + 2, x, hud.barY + hud.barH + 8, true);
+  }
+
+  // Status line: inverted state tag, time left, button hints.
+  const bool playing = currentDecision.state == rsvp::State::Playing;
+  const bool finished = currentDecision.state == rsvp::State::Finished;
+  const char* tag = finished ? tr(STR_RSVP_HUD_END) : playing ? tr(STR_RSVP_HUD_READING) : tr(STR_RSVP_HUD_PAUSED);
+  const int tagWidth = trackedWidth(UI_10_FONT_ID, tag, EpdFontFamily::BOLD, LABEL_TRACKING) + 38;
+  renderer.fillRect(hud.left, hud.statusY, tagWidth, hud.statusH, true);
+  const int iconMid = hud.statusY + hud.statusH / 2;
+  if (playing) {
+    renderer.fillRect(hud.left + 10, iconMid - 3, 7, 7, false);
+  } else if (!finished) {
+    renderer.fillRect(hud.left + 9, iconMid - 5, 3, 10, false);
+    renderer.fillRect(hud.left + 15, iconMid - 5, 3, 10, false);
+  }
+  renderer.drawText(UI_10_FONT_ID, hud.left + 26, hud.statusY + 4, tag, false, EpdFontFamily::BOLD,
+                    BidiUtils::BidiBaseDir::AUTO, LABEL_TRACKING);
+
+  const char* hint = currentDecision.state == rsvp::State::Boundary && isSkippableNonTextPause(currentDecision.pauseReason)
+                         ? tr(STR_RSVP_HUD_HINT_BOUNDARY)
+                     : playing ? tr(STR_RSVP_HUD_HINT_PLAYING)
+                               : tr(STR_RSVP_HUD_HINT_PAUSED);
+  const int hintWidth = trackedWidth(SMALL_FONT_ID, hint, EpdFontFamily::REGULAR, SMALL_TRACKING);
+  const int hintX = hud.right - hintWidth;
+  const int textY = hud.statusY + (hud.statusH - renderer.getLineHeight(SMALL_FONT_ID)) / 2;
+  const int timeX = hud.left + tagWidth + 16;
+  const size_t bookBytes = epub ? epub->getBookSize() : 0;
+  bool timeShown = false;
+  if (bookBytes != 0 && !finished && currentDecision.paceWpm != 0) {
+    const float wordsLeft = (1.0f - progress) * static_cast<float>(bookBytes) / BYTES_PER_VISIBLE_CHAR /
+                            VISIBLE_CHARS_PER_WORD;
+    const unsigned minutes = static_cast<unsigned>(wordsLeft / static_cast<float>(currentDecision.paceWpm) + 0.5f);
+    snprintf(text, sizeof(text), tr(STR_RSVP_HUD_TIME_LEFT), minutes / 60, minutes % 60);
+    const int timeWidth = trackedWidth(SMALL_FONT_ID, text, EpdFontFamily::REGULAR, SMALL_TRACKING);
+    if (timeX + timeWidth + 16 <= hintX) {
+      drawTracked(SMALL_FONT_ID, timeX, textY, text, EpdFontFamily::REGULAR, SMALL_TRACKING);
+      timeShown = true;
+    }
+  }
+  if (hintX >= timeX || (!timeShown && hintX >= hud.left + tagWidth + 8)) {
+    drawTracked(SMALL_FONT_ID, hintX, textY, hint, EpdFontFamily::REGULAR, SMALL_TRACKING);
+  }
 }
 
 void RsvpReaderActivity::renderBook() {
@@ -1613,23 +1788,19 @@ void RsvpReaderActivity::renderBook() {
   const char* message = pauseMessage();
   if (message) {
     LOG_INF("RSVP", "pause=%s", pauseReasonName(currentDecision.pauseReason));
-    int marginTop = 0;
-    int marginRight = 0;
-    int marginBottom = 0;
-    int marginLeft = 0;
-    renderer.getOrientedViewableTRBL(&marginTop, &marginRight, &marginBottom, &marginLeft);
-    const int statusClearance = renderer.getLineHeight(SMALL_FONT_ID) + 36;
-    const int reservedBottom = controlPanel ? controlPanel->reservedHeight() : 0;
-    const Rect messageBounds(
-        marginLeft + 16, marginTop + statusClearance, renderer.getScreenWidth() - marginLeft - marginRight - 32,
-        renderer.getScreenHeight() - marginTop - marginBottom - statusClearance * 2 - reservedBottom);
+    const HudLayout hud = hudLayout();
+    drawReticle(hud, (hud.left + hud.right) / 2);
+    const Rect messageBounds(hud.left + 24, hud.bandTop + 8, hud.right - hud.left - 48,
+                             hud.bandBottom - hud.bandTop - 16);
     // Boundary/error screens are infrequent; the wrapped helper may allocate
     // line strings only when a translation exceeds the oriented safe width.
     UITheme::drawCenteredWrappedText(renderer, messageBounds, UI_12_FONT_ID, message, 3, true, EpdFontFamily::BOLD);
   } else if (!currentDecision.frame.preparedWord ||
              !drawPreparedWord(*currentDecision.frame.preparedWord, currentDecision.frame.presentationGroup)) {
-    renderer.drawCenteredText(UI_12_FONT_ID, renderer.getScreenHeight() / 2, tr(STR_RSVP_BOUNDARY_LONG_WORD), true,
-                              EpdFontFamily::BOLD);
+    const HudLayout hud = hudLayout();
+    drawReticle(hud, (hud.left + hud.right) / 2);
+    renderer.drawCenteredText(UI_12_FONT_ID, (hud.bandTop + hud.bandBottom - renderer.getLineHeight(UI_12_FONT_ID)) / 2,
+                              tr(STR_RSVP_BOUNDARY_LONG_WORD), true, EpdFontFamily::BOLD);
     wordDoesNotFitPending.store(true);
   }
   drawStatus();

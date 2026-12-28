@@ -69,6 +69,32 @@ class RsvpReaderActivity final : public ReaderActivity {
   static rsvp::GroupRange fitPresentationGroup(void* context, const rsvp::PreparedWord& word,
                                                const rsvp::PresentationGroup& group);
   void drawStatus() const;
+  // Screen layout modeled on AllanBinder/ereader (Apache-2.0): header bar,
+  // ruled reticle around the word band, progress bar and status line.
+  struct HudLayout {
+    int left = 0;
+    int right = 0;
+    int top = 0;
+    int bottom = 0;
+    int headerY = 0;
+    int bandTop = 0;
+    int bandBottom = 0;
+    int progressLabelY = 0;
+    int barY = 0;
+    int barH = 0;
+    int statusY = 0;
+    int statusH = 0;
+  };
+  HudLayout hudLayout() const;
+  void drawReticle(const HudLayout& hud, int focusX) const;
+  void drawHud(const HudLayout& hud) const;
+  void drawTracked(int fontId, int x, int y, const char* text, EpdFontFamily::Style style, int8_t tracking) const;
+  int trackedWidth(int fontId, const char* text, EpdFontFamily::Style style, int8_t tracking) const;
+  float bookProgress() const;
+  // Font for RSVP words at pointSize: a TrueType reader font scales to any
+  // size; built-in and .cpfont families snap to their installed sizes.
+  int rsvpFontIdAt(int pointSize) const;
+  void applyInitialOrientation() override;
   const char* pauseMessage() const;
   bool saveCheckpoint();
   bool saveNativeProgress(const rsvp::ResumeAnchor& anchor);
@@ -161,7 +187,9 @@ class RsvpReaderActivity final : public ReaderActivity {
   rsvp::GroupLayout groupLayout;
   int activeFontId = 0;
   int companionFontId = 0;
-  int smallerSdFontId = 0;
+  // Line height of the configured RSVP size: keeps the reticle band fixed from frame to frame.
+  int bandLineHeight = 0;
+  uint8_t lastFrameWordCount = 1;
   std::unique_ptr<RsvpControlPanelUi> controlPanel;
 #if defined(CROSSPOINT_RSVP_WINDOW_DIAGNOSTIC) && CROSSPOINT_RSVP_WINDOW_DIAGNOSTIC
   std::unique_ptr<RsvpWindowDiagnosticUi> windowDiagnosticUi;

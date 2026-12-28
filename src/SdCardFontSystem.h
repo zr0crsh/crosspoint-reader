@@ -61,11 +61,6 @@ class SdCardFontSystem {
   /// Returns 0 if not found. Used by CrossPointSettings::getReaderFontId().
   int resolveFontId(const char* familyName, uint8_t pointSize) const;
 
-  // RSVP: load the next smaller installed size of the current .cpfont reader
-  // family for companion (context) words. Returns that font's id, the reader
-  // font id when no smaller size is installed, or 0 when unavailable.
-  int loadSmallerReaderFont(GfxRenderer& renderer);
-
   const SdCardFontRegistry& registry() const { return registry_; }
 
   /// Mark the registry as needing re-discovery.

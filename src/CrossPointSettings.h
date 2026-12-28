@@ -210,9 +210,10 @@ class CrossPointSettings : public PersistableStore<CrossPointSettings> {
   static constexpr rsvp::DisplayProfile rsvpDisplayProfile() { return RSVP_DISPLAY_PROFILE; }
   static constexpr uint8_t rsvpMaximumPaceWpm() { return RSVP_PACE_MAX_WPM; }
   static constexpr uint8_t RSVP_FONT_SIZE_MIN = 12;
-  static constexpr uint8_t RSVP_FONT_SIZE_MAX = 18;
+  // Sizes above 18 need a TrueType reader font; built-in fonts stop at 18 pt.
+  static constexpr uint8_t RSVP_FONT_SIZE_MAX = 48;
   static constexpr uint8_t RSVP_FONT_SIZE_STEP = 2;
-  static constexpr uint8_t RSVP_DEFAULT_FONT_SIZE = 14;
+  static constexpr uint8_t RSVP_DEFAULT_FONT_SIZE = 36;
   static constexpr uint8_t RSVP_SHORT_WORD_GROUPING_DEFAULT = rsvp::SHORT_WORD_GROUPING_DEFAULT;
   static constexpr uint8_t RSVP_PAUSE_MIN_TENTHS = 10;
   static constexpr uint8_t RSVP_PAUSE_MAX_TENTHS = 40;
@@ -392,6 +393,8 @@ class CrossPointSettings : public PersistableStore<CrossPointSettings> {
   uint8_t rsvpPaceWpm = RSVP_DEFAULT_PACE_WPM;
   uint8_t rsvpFontSize = RSVP_DEFAULT_FONT_SIZE;
   uint8_t rsvpGuideStyle = RSVP_GUIDES_ON;
+  // RSVP screen orientation, an ORIENTATION value (landscape by default).
+  uint8_t rsvpOrientation = LANDSCAPE_CW;
   uint8_t rsvpShortWordGroupingEnabled = RSVP_SHORT_WORD_GROUPING_DEFAULT;
   // Deliberate linguistic pauses, stored as tenths of the base frame interval.
   uint8_t rsvpClausePauseTenths = RSVP_CLAUSE_PAUSE_DEFAULT_TENTHS;
