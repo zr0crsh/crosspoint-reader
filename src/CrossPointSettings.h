@@ -200,8 +200,9 @@ class CrossPointSettings : public PersistableStore<CrossPointSettings> {
   static constexpr rsvp::DisplayProfile RSVP_DISPLAY_PROFILE =
 #if FREEINK_DEVICE_X4PRO
       rsvp::DisplayProfile::X4Pro;
-#elif FREEINK_DEVICE_X4 || FREEINK_DEVICE_X3
-      // One ESP32-C3 build serves both; use the slower (X4) of the two budgets.
+#elif FREEINK_DEVICE_X4 || FREEINK_DEVICE_X3 || FREEINK_DEVICE_X4CLASSIC
+      // One ESP32-C3 build serves X3 and X4; use the slower (X4) budget. The X4
+      // Classic is not measured yet and uses the same 500 ms budget (120/min).
       rsvp::DisplayProfile::X4;
 #else
       rsvp::DisplayProfile::Uncalibrated;
@@ -393,6 +394,8 @@ class CrossPointSettings : public PersistableStore<CrossPointSettings> {
   uint8_t rsvpPaceWpm = RSVP_DEFAULT_PACE_WPM;
   uint8_t rsvpFontSize = RSVP_DEFAULT_FONT_SIZE;
   uint8_t rsvpGuideStyle = RSVP_GUIDES_ON;
+  // Fixed words per flash (1-3); 1 shows single words (with optional short-word grouping).
+  uint8_t rsvpWordsPerFlash = 1;
   // RSVP screen orientation, an ORIENTATION value (landscape by default).
   uint8_t rsvpOrientation = LANDSCAPE_CW;
   uint8_t rsvpShortWordGroupingEnabled = RSVP_SHORT_WORD_GROUPING_DEFAULT;

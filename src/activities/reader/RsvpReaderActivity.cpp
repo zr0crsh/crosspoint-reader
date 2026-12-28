@@ -355,6 +355,7 @@ bool RsvpReaderActivity::loadBook() {
 #else
   session = makeUniqueNoThrow<rsvp::RsvpSession>(*source, initialAnchor, pacing, groupingEnabled,
                                                  &RsvpReaderActivity::fitPresentationGroup, this, groupingLanguage);
+  if (session) session->setFixedChunkSize(SETTINGS.rsvpWordsPerFlash);
 #endif
   if (!session) {
     LOG_ERR("RSVP", "Failed to allocate session");
@@ -428,6 +429,19 @@ bool RsvpReaderActivity::prepareGroupingFonts() {
   return SETTINGS.rsvpShortWordGroupingEnabled != 0;
 }
 
+void RsvpReaderActivity::cycleWordsPerFlash() {
+  {
+    RenderLock lock;
+    SETTINGS.rsvpWordsPerFlash = static_cast<uint8_t>(SETTINGS.rsvpWordsPerFlash % 3 + 1);
+    if (session) session->setFixedChunkSize(SETTINGS.rsvpWordsPerFlash);
+    // Repaint now so the header shows the new count; the next flash uses it.
+    currentDecision.render = true;
+  }
+  // Persist outside the render lock so the SD write never delays a frame.
+  if (!SETTINGS.saveToFile()) LOG_ERR("RSVP", "Failed to save words per flash");
+  requestUpdate();
+}
+
 void RsvpReaderActivity::applyInitialOrientation() {
   ReaderUtils::applyOrientation(renderer, SETTINGS.rsvpOrientation);
 }
@@ -475,6 +489,7 @@ void RsvpReaderActivity::applySettings() {
   pacing.sentencePausePercent = static_cast<uint16_t>(SETTINGS.rsvpSentencePauseTenths) * 10;
   pacing.paragraphPausePercent = static_cast<uint16_t>(SETTINGS.rsvpParagraphPauseTenths) * 10;
   if (session) {
+    session->setFixedChunkSize(SETTINGS.rsvpWordsPerFlash);
     const auto groupingLanguage = rsvp::GroupingLanguage::English;
     applyDecision(session->configureWhilePaused(pacing,
 #if defined(CROSSPOINT_RSVP_WINDOW_DIAGNOSTIC) && CROSSPOINT_RSVP_WINDOW_DIAGNOSTIC
@@ -1033,6 +1048,11 @@ void RsvpReaderActivity::loop() {
 #endif
     queueInputAction(backReleased, rsvp::Action::ModeSwitch);
 #if !defined(CROSSPOINT_RSVP_WINDOW_DIAGNOSTIC) || !CROSSPOINT_RSVP_WINDOW_DIAGNOSTIC
+    // Holding Confirm cycles 1 -> 2 -> 3 words per flash. wasLongPressed()
+    // swallows the matching release, so the hold never toggles playback.
+    if (mappedInput.wasLongPressed(MappedInputManager::Button::Confirm, ReaderUtils::SKIP_HOLD_MS)) {
+      cycleWordsPerFlash();
+    }
     queueInputAction(mappedInput.wasReleased(MappedInputManager::Button::Confirm), rsvp::Action::TogglePlayback);
 #endif
     queueInputAction(mappedInput.wasReleased(MappedInputManager::Button::Left), rsvp::Action::PaceDown);
@@ -1330,7 +1350,10 @@ bool RsvpReaderActivity::measurePresentationGroup(const rsvp::PreparedWord& word
 
   companionFontId = activeFontId;
   if (frameTextCount > 1) {
-    companionFontId = rsvpFontIdAt(std::max<int>(CrossPointSettings::RSVP_FONT_SIZE_MIN, resolvedPointSize * 3 / 4));
+    // Fixed chunks show every word at full size; short-word companions are smaller.
+    companionFontId = session && session->chunkSize() > 1
+                          ? activeFontId
+                          : rsvpFontIdAt(std::max<int>(CrossPointSettings::RSVP_FONT_SIZE_MIN, resolvedPointSize * 3 / 4));
     if (companionFontId == 0) return false;
     renderer.ensureSdCardFontReady(companionFontId, frameText, frameTextCount,
                                    static_cast<uint8_t>(companionFontId == activeFontId ? 0x03 : 0x01));
@@ -1684,8 +1707,12 @@ void RsvpReaderActivity::drawHud(const HudLayout& hud) const {
   const rsvp::ResumeAnchor anchor = session ? session->currentAnchor() : rsvp::ResumeAnchor{};
   const unsigned chapter = anchor.valid ? static_cast<unsigned>(anchor.spineIndex) + 1 : 1;
   const unsigned chapters = epub ? static_cast<unsigned>(std::max(1, epub->getSpineItemsCount())) : 1;
-  snprintf(text, sizeof(text), tr(STR_RSVP_HUD_RATE), static_cast<unsigned>(lastFrameWordCount),
-           static_cast<unsigned>(currentDecision.paceWpm), chapter, chapters);
+  // In fixed-chunk mode each flash lasts one interval, so words per minute is
+  // the flash rate times the chunk size; otherwise it is the flash rate.
+  const unsigned chunk = session ? session->chunkSize() : 1;
+  const unsigned wordsShown = chunk > 1 ? chunk : static_cast<unsigned>(lastFrameWordCount);
+  snprintf(text, sizeof(text), tr(STR_RSVP_HUD_RATE), wordsShown,
+           static_cast<unsigned>(currentDecision.paceWpm) * chunk, chapter, chapters);
   const int rateWidth = trackedWidth(UI_10_FONT_ID, text, EpdFontFamily::BOLD, SMALL_TRACKING);
   const int rateX = hud.right - rateWidth;
   drawTracked(UI_10_FONT_ID, rateX, hud.headerY, text, EpdFontFamily::BOLD, SMALL_TRACKING);
@@ -1737,7 +1764,7 @@ void RsvpReaderActivity::drawHud(const HudLayout& hud) const {
 
   const char* hint = currentDecision.state == rsvp::State::Boundary && isSkippableNonTextPause(currentDecision.pauseReason)
                          ? tr(STR_RSVP_HUD_HINT_BOUNDARY)
-                     : playing ? tr(STR_RSVP_HUD_HINT_PLAYING)
+                     : playing ? tr(STR_RSVP_HUD_HINT_PLAYING_WORDS)
                                : tr(STR_RSVP_HUD_HINT_PAUSED);
   const int hintWidth = trackedWidth(SMALL_FONT_ID, hint, EpdFontFamily::REGULAR, SMALL_TRACKING);
   const int hintX = hud.right - hintWidth;

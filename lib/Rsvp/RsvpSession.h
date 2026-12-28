@@ -16,6 +16,11 @@ class RsvpSession final {
   // Only a paused session may be reconfigured; the new grouping policy starts with the next group.
   Decision configureWhilePaused(const RsvpPacingConfig& newPacing, bool newGroupingEnabled);
   Decision configureWhilePaused(const RsvpPacingConfig& newPacing, bool newGroupingEnabled, GroupingLanguage language);
+  // Fixed words per flash (1-3). Above 1 every flash shows that many words,
+  // stopping early at punctuation, and overrides short-word grouping. Takes
+  // effect from the next flash; safe to change while playing.
+  void setFixedChunkSize(uint8_t size) { fixedChunkSize = size < 1 ? 1 : (size > 3 ? 3 : size); }
+  uint8_t chunkSize() const { return fixedChunkSize; }
   ResumeAnchor currentAnchor() const { return presentedAnchor; }
   uint32_t currentTokenHash() const { return presentedTokenHash32; }
   uint16_t currentTokenLength() const { return presentedTokenLength; }
@@ -30,6 +35,7 @@ class RsvpSession final {
   static constexpr uint8_t HISTORY_CAPACITY = 6;
   static constexpr uint8_t EVENT_CAPACITY = 4;
   bool emitNextWord(uint32_t nowMs, Decision& decision);
+  bool emitFixedChunk(uint32_t nowMs, Decision& decision);
   bool emitHistoryWord(uint8_t historyIndex, uint32_t nowMs, Decision& decision);
   bool prepareGroup(uint8_t count, uint8_t activeIndex, uint32_t nowMs, Decision& decision, bool recordHistory);
   bool findNextWord(Decision& decision);
@@ -61,6 +67,7 @@ class RsvpSession final {
   ResumeAnchor initialAnchor;
   RsvpPacingConfig pacing;
   bool groupingEnabled = false;
+  uint8_t fixedChunkSize = 1;
   GroupingLanguage groupingLanguage = GroupingLanguage::Russian;
   PresentationGroupFitCallback fitCallback = nullptr;
   void* fitContext = nullptr;

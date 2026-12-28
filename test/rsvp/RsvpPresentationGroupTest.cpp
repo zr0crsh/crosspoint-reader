@@ -416,4 +416,66 @@ TEST(RsvpPresentationGroup, ObservableLanguageExamplesPreserveEverySourceWord) {
   for (const auto& testCase : cases) EXPECT_EQ(playGroups(testCase), testCase.expected) << testCase.name;
 }
 
+TEST(RsvpFixedChunk, ShowsUpToThreeWordsInSourceOrderWithMiddleFocus) {
+  Source source({word("the", 0), word("quick", 4), word("brown", 10), word("fox", 16), word("jumps", 20),
+                 marker(rsvp::EventKind::EndOfBook, 26)});
+  rsvp::RsvpSession session(source, {}, {}, false, acceptAll, nullptr, rsvp::GroupingLanguage::English);
+  session.setFixedChunkSize(3);
+  const auto first = session.step({});
+  EXPECT_EQ(groupText(first), (std::vector<std::string>{"the", "quick", "brown"}));
+  ASSERT_NE(first.frame.presentationGroup, nullptr);
+  EXPECT_EQ(first.frame.presentationGroup->activeIndex, 1);
+  acknowledge(session, first);
+  const auto second = session.step({.action = rsvp::Action::StepForward});
+  EXPECT_EQ(groupText(second), (std::vector<std::string>{"fox", "jumps"}));
+}
+
+TEST(RsvpFixedChunk, StopsAtPunctuationAndStructure) {
+  Source source({word("one", 0), word("two,", 4), word("three", 9), punctuation(";", 14), word("four", 16),
+                 marker(rsvp::EventKind::ParagraphBoundary, 20), word("five", 21), marker(rsvp::EventKind::EndOfBook, 25)});
+  rsvp::RsvpSession session(source, {}, {}, false, acceptAll, nullptr, rsvp::GroupingLanguage::English);
+  session.setFixedChunkSize(3);
+  const auto first = session.step({});
+  EXPECT_EQ(groupText(first), (std::vector<std::string>{"one", "two,"}));
+  acknowledge(session, first);
+  const auto second = session.step({.action = rsvp::Action::StepForward});
+  EXPECT_EQ(groupText(second), (std::vector<std::string>{"three"}));
+  acknowledge(session, second);
+  const auto third = session.step({.action = rsvp::Action::StepForward});
+  EXPECT_EQ(groupText(third), (std::vector<std::string>{"four"}));
+}
+
+TEST(RsvpFixedChunk, OneIntervalPerFlashRegardlessOfWordCount) {
+  Source source({word("plain", 0), word("words", 6), marker(rsvp::EventKind::EndOfBook, 12)});
+  rsvp::RsvpSession session(source, {}, {}, false, acceptAll, nullptr, rsvp::GroupingLanguage::English);
+  session.setFixedChunkSize(2);
+  const auto frame = session.step({});
+  ASSERT_EQ(groupText(frame), (std::vector<std::string>{"plain", "words"}));
+  acknowledge(session, frame, 0);
+  const auto playing = session.step({.nowMs = 0, .action = rsvp::Action::TogglePlayback});
+  EXPECT_EQ(playing.nextDeadlineMs, 600u);
+}
+
+TEST(RsvpFixedChunk, TooWideChunkFallsBackToFirstWordWithoutLosingAny) {
+  Source source({word("alpha", 0), word("beta", 6), word("gamma", 11), marker(rsvp::EventKind::EndOfBook, 17)});
+  rsvp::RsvpSession session(source, {}, {}, false, activeOnly, nullptr, rsvp::GroupingLanguage::English);
+  session.setFixedChunkSize(3);
+  const auto first = session.step({});
+  EXPECT_EQ(groupText(first), (std::vector<std::string>{"alpha"}));
+  acknowledge(session, first);
+  const auto second = session.step({.action = rsvp::Action::StepForward});
+  EXPECT_EQ(groupText(second), (std::vector<std::string>{"beta"}));
+}
+
+TEST(RsvpFixedChunk, SizeOneKeepsSingleWords) {
+  Source source({word("plain", 0), word("words", 6), marker(rsvp::EventKind::EndOfBook, 12)});
+  rsvp::RsvpSession session(source, {}, {}, false, acceptAll, nullptr, rsvp::GroupingLanguage::English);
+  session.setFixedChunkSize(1);
+  EXPECT_EQ(session.chunkSize(), 1);
+  const auto first = session.step({});
+  EXPECT_EQ(groupText(first), (std::vector<std::string>{"plain"}));
+  session.setFixedChunkSize(9);
+  EXPECT_EQ(session.chunkSize(), 3);
+}
+
 }  // namespace

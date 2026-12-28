@@ -200,6 +200,8 @@ constexpr SettingDef SETTINGS_TABLE[] = {
            StrId::STR_CAT_READER, TEXT_SETTINGS),
     value(StrId::STR_RSVP_PACE, &S::rsvpPaceWpm, {S::RSVP_PACE_MIN_WPM, S::RSVP_PACE_MAX_WPM, S::RSVP_PACE_STEP_WPM},
           "rsvpPaceWpm", StrId::STR_CAT_READER),
+    value(StrId::STR_RSVP_WORDS_PER_FLASH, &S::rsvpWordsPerFlash, {1, 3, 1}, "rsvpWordsPerFlash",
+          StrId::STR_CAT_READER),
     value(StrId::STR_RSVP_FONT_SIZE, &S::rsvpFontSize,
           {S::RSVP_FONT_SIZE_MIN, S::RSVP_FONT_SIZE_MAX, S::RSVP_FONT_SIZE_STEP}, "rsvpFontSize", StrId::STR_CAT_READER),
     choice(StrId::STR_RSVP_ORIENTATION, &S::rsvpOrientation, ORIENTATION_IDS, "rsvpOrientation",

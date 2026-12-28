@@ -321,6 +321,10 @@ bool CrossPointSettings::fromJson(JsonVariantConst doc) {
       rsvpPaceWpm = pace;
       needsResave = true;
     }
+    if (rsvpWordsPerFlash < 1 || rsvpWordsPerFlash > 3) {
+      rsvpWordsPerFlash = 1;
+      needsResave = true;
+    }
     if (rsvpFontSize < RSVP_FONT_SIZE_MIN || rsvpFontSize > RSVP_FONT_SIZE_MAX ||
         (rsvpFontSize - RSVP_FONT_SIZE_MIN) % RSVP_FONT_SIZE_STEP != 0) {
       rsvpFontSize = RSVP_DEFAULT_FONT_SIZE;

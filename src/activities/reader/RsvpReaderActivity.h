@@ -95,6 +95,7 @@ class RsvpReaderActivity final : public ReaderActivity {
   // size; built-in and .cpfont families snap to their installed sizes.
   int rsvpFontIdAt(int pointSize) const;
   void applyInitialOrientation() override;
+  void cycleWordsPerFlash();
   const char* pauseMessage() const;
   bool saveCheckpoint();
   bool saveNativeProgress(const rsvp::ResumeAnchor& anchor);

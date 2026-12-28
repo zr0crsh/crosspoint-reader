@@ -327,7 +327,10 @@ bool RsvpSession::prepareGroup(uint8_t count, uint8_t activeIndex, uint32_t nowM
     historyCursor = historyCount - 1;
   }
   configureCurrentGap();
-  currentPauseMs = baseIntervalMs() * (framePausePercent + 35u * (count - 1)) / 100u;
+  // Short-word groups get extra time per companion; fixed chunks keep one
+  // interval per flash, so the set speed times words per flash is the WPM.
+  const uint32_t perCompanionPercent = fixedChunkSize > 1 ? 0u : 35u;
+  currentPauseMs = baseIntervalMs() * (framePausePercent + perCompanionPercent * (count - 1)) / 100u;
   chapterPauseShown = false;
   state = state == State::Playing ? State::Playing : State::Paused;
   fallbackReason = PauseReason::None;
@@ -361,6 +364,7 @@ bool RsvpSession::emitNextWord(uint32_t nowMs, Decision& decision) {
     }
     return prepareGroup(entry.count, entry.activeIndex, nowMs, decision, false);
   }
+  if (fixedChunkSize > 1) return emitFixedChunk(nowMs, decision);
   if (!groupingEnabled) return prepareGroup(1, 0, nowMs, decision, true);
 
   uint8_t activeIndex = 0;
@@ -409,6 +413,34 @@ bool RsvpSession::emitNextWord(uint32_t nowMs, Decision& decision) {
       setError(decision, Error::InvalidDocument);
       return false;
     }
+    if (range.begin != 0) return prepareGroup(1, 0, nowMs, decision, true);
+    count = range.end;
+  }
+  return prepareGroup(count, activeIndex, nowMs, decision, true);
+}
+
+bool RsvpSession::emitFixedChunk(const uint32_t nowMs, Decision& decision) {
+  // Take up to fixedChunkSize consecutive words, stopping at punctuation so a
+  // flash never spans a clause or sentence break.
+  uint8_t count = 1;
+  while (count < fixedChunkSize && count < EVENT_CAPACITY && !boundaryAfter(events[count - 1]) &&
+         bufferThrough(count) && events[count].kind == EventKind::Word && !boundaryBefore(events[count])) {
+    ++count;
+  }
+  if (count == 1) return prepareGroup(1, 0, nowMs, decision, true);
+  // The middle word (the first of two) carries the focus letter.
+  const auto activeIndex = static_cast<uint8_t>((count - 1) / 2);
+  if (!prepareRsvpWord(events[activeIndex].text, events[activeIndex].textLength, preparedWord)) {
+    return prepareGroup(1, 0, nowMs, decision, true);
+  }
+  buildGroupView(count, activeIndex);
+  if (fitCallback) {
+    const auto range = fitCallback(fitContext, preparedWord, presentationGroup);
+    if (range.begin > activeIndex || range.end <= activeIndex || range.end > count) {
+      setError(decision, Error::InvalidDocument);
+      return false;
+    }
+    // Too wide to keep the words before the focus word: show the first word alone.
     if (range.begin != 0) return prepareGroup(1, 0, nowMs, decision, true);
     count = range.end;
   }
