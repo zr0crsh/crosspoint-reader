@@ -4,6 +4,7 @@
 #include <HalStorage.h>
 
 #include <memory>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -173,6 +174,15 @@ class TextBlock final : public Block {
     return end - textOffArr[i] - 1;  // exclude the NUL
   }
   SourceRange wordSourceRange(const uint16_t i) const { return sourceRanges[i]; }
+  // RSVP mode switching: the first visible codepoint offset of word i in its
+  // spine body (same coordinate space as ParsedText::visibleOffsetAt).
+  uint32_t wordVisibleTextOffset(const uint16_t i) const { return sourceRanges[i].start; }
+  std::optional<uint16_t> findWordForVisibleTextOffset(uint32_t offset) const {
+    for (uint16_t i = 0; i < numWords; ++i) {
+      if (sourceRanges[i].start == offset) return i;
+    }
+    return std::nullopt;
+  }
   bool wordStartsParagraph(const uint16_t i) const { return i == paragraphStartWord; }
   int16_t wordXpos(const uint16_t i) const { return xposArr[i]; }
   EpdFontFamily::Style wordStyle(const uint16_t i) const {

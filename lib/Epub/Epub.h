@@ -9,6 +9,7 @@
 #include <unordered_map>
 #include <vector>
 
+#include "Epub/BookGroupingLanguagePreference.h"
 #include "Epub/BookMetadataCache.h"
 #include "Epub/css/CssParser.h"
 
@@ -34,6 +35,8 @@ class Epub {
   std::string contentBasePath;
   // Cache key based on filepath, source size, and modification time.
   std::string cachePath;
+  // Per-book RSVP grouping-language override, stored beside the book cache.
+  BookGroupingLanguagePreference groupingLanguagePreference{std::string()};
   // Spine and TOC cache
   std::unique_ptr<BookMetadataCache> bookMetadataCache;
   // CSS parser for styling
@@ -68,6 +71,8 @@ class Epub {
   explicit Epub(std::string filepath, const std::string& cacheDir);
   ~Epub() = default;
   std::string& getBasePath() { return contentBasePath; }
+  BookGroupingLanguagePreference& getGroupingLanguagePreference() { return groupingLanguagePreference; }
+  const BookGroupingLanguagePreference& getGroupingLanguagePreference() const { return groupingLanguagePreference; }
   bool load(bool buildIfMissing = true, bool skipLoadingCss = false);
   bool loadMetadata(std::string& title, std::string& author);
   bool loadSyncMetadata(SyncMetadata& metadata);

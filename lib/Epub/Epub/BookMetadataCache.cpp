@@ -14,7 +14,8 @@
 #include "FsHelpers.h"
 
 namespace {
-constexpr uint8_t BOOK_CACHE_VERSION = 11;  // v11: TOC titles stored without soft hyphens
+constexpr uint8_t BOOK_CACHE_VERSION = 12;  // v12: keep only the first EPUB language element (RSVP)
+// v11: TOC titles stored without soft hyphens
 constexpr char bookBinFile[] = "/book.bin";
 constexpr char tmpSpineBinFile[] = "/spine.bin.tmp";
 constexpr char tmpTocBinFile[] = "/toc.bin.tmp";

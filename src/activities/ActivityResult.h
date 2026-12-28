@@ -17,6 +17,10 @@ struct KeyboardResult {
   std::string text;
 };
 
+struct BookGroupingLanguageResult {
+  uint8_t choice = 0;
+};
+
 struct MenuResult {
   int action = -1;
   uint8_t orientation = 0;
@@ -84,7 +88,8 @@ struct FilePathResult {
 
 using ResultVariant =
     std::variant<std::monostate, WifiResult, KeyboardResult, MenuResult, ChapterResult, PercentResult, IntervalResult,
-                 PageResult, ClippingResult, ProgressChangeResult, NetworkModeResult, FootnoteResult, FilePathResult>;
+                 PageResult, ClippingResult, ProgressChangeResult, NetworkModeResult, FootnoteResult, FilePathResult,
+                 BookGroupingLanguageResult>;
 
 struct ActivityResult {
   bool isCancelled = false;

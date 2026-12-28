@@ -95,6 +95,7 @@ std::string Epub::findCachePath(const std::string& filepath, const std::string& 
 
 Epub::Epub(std::string filepath, const std::string& cacheDir) : filepath(std::move(filepath)) {
   cachePath = findCachePath(this->filepath, cacheDir);
+  groupingLanguagePreference = BookGroupingLanguagePreference(cachePath);
 }
 
 bool Epub::findContentOpfFile(std::string* contentOpfFile, ZipFile* sharedZip) const {

@@ -169,3 +169,31 @@ uint16_t HalDisplay::getDisplayHeight() const { return einkDisplay.getDisplayHei
 uint16_t HalDisplay::getDisplayWidthBytes() const { return einkDisplay.getDisplayWidthBytes(); }
 
 uint32_t HalDisplay::getBufferSize() const { return einkDisplay.getBufferSize(); }
+
+// ---- RSVP checked-presentation API (full-frame only; see HalDisplay.h) ----
+
+HalDisplay::ControllerDetection HalDisplay::controllerDetection() const {
+  return {getController(), ControllerConfidence::Inconclusive, gpio.deviceIsX3()};
+}
+
+HalDisplay::DisplayUpdateResult HalDisplay::displayBufferChecked(const RefreshMode mode, const bool turnOffScreen) {
+  const uint32_t startedAt = millis();
+  displayBuffer(mode, turnOffScreen);
+  DisplayUpdateResult result;
+  const bool cleanup = mode != RefreshMode::FAST_REFRESH;
+  result.requestedKind = cleanup ? DisplayUpdateKind::Cleanup : DisplayUpdateKind::Full;
+  result.actualKind = result.requestedKind;
+  result.durationMs = millis() - startedAt;
+  return result;
+}
+
+HalDisplay::DisplayUpdateResult HalDisplay::displayWindowChecked(uint16_t /*x*/, uint16_t /*y*/, uint16_t /*width*/,
+                                                                 uint16_t /*height*/, const bool turnOffScreen) {
+  // Window updates are never eligible in this port; present the whole frame.
+  DisplayUpdateResult result = displayBufferChecked(RefreshMode::FAST_REFRESH, turnOffScreen);
+  result.requestedKind = DisplayUpdateKind::Window;
+  result.fallback = DisplayUpdateFallback::ExperimentalDisabled;
+  return result;
+}
+
+void HalDisplay::setExperimentalWindowUpdates(bool /*enabled*/) {}

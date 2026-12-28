@@ -8,6 +8,7 @@
 #include <utility>
 
 #include "EndOfBookOptions.h"
+#include "ReaderLaunchMode.h"
 #include "ReaderSession.h"
 #include "activities/Activity.h"
 #include "util/TapZones.h"
@@ -17,6 +18,8 @@ class ReaderActivity : public Activity {
 
  protected:
   std::string bookPath;
+  // RSVP: how this reader was opened (Paged or RSVP, plus an optional resume anchor).
+  ReaderLaunchContext launchContext;
   int pagesUntilFullRefresh = 0;
   bool forcedRefreshPending = false;
 
@@ -29,7 +32,7 @@ class ReaderActivity : public Activity {
   void rememberBookOnceRendered();
 
   explicit ReaderActivity(const char* name, GfxRenderer& renderer, MappedInputManager& mappedInput,
-                          std::string bookPath, bool allowFastInitialRefresh);
+                          std::string bookPath, bool allowFastInitialRefresh, ReaderLaunchContext launchContext = {});
 
   virtual bool loadBook() = 0;
   // Called when loadBook() failed. Return true to keep the activity alive
@@ -94,7 +97,8 @@ class ReaderActivity : public Activity {
   ~ReaderActivity() override = default;
 
   static std::unique_ptr<ReaderActivity> create(GfxRenderer& renderer, MappedInputManager& mappedInput,
-                                                std::string path, bool allowFastInitialRefresh);
+                                                std::string path, bool allowFastInitialRefresh,
+                                                const ReaderLaunchContext& launchContext = {});
 
   void onEnter() override;
   void onExit() override;

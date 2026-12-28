@@ -43,6 +43,7 @@
 #include "components/UITheme.h"
 #include "components/UIThemeTokens.h"
 #include "components/UiAppHelpers.h"
+#include "activities/reader/BookGroupingLanguageSelectActivity.h"
 #include "fontIds.h"
 #include "util/PluginEvents.h"
 
@@ -148,6 +149,9 @@ void SettingsActivity::rebuildSettings() {
   addAction(SettingsSection::Display, StrId::STR_HOME_LAUNCHER, SettingAction::HomeApp);
 #endif
   addAction(SettingsSection::Reader, StrId::STR_TEXT_SETTINGS, SettingAction::TextSettings);
+  if (!bookCachePath.empty()) {
+    addAction(SettingsSection::Reader, StrId::STR_RSVP_GROUPING_LANGUAGE, SettingAction::GroupingLanguage);
+  }
   addAction(SettingsSection::Reader, StrId::STR_MANAGE_FONTS, SettingAction::DownloadFonts);
   if (section == SettingsSection::Controls) {
     // Remapping assigns four roles to four distinct physical front keys.
@@ -244,8 +248,12 @@ void SettingsActivity::rebuildSettings() {
 }
 
 SettingsActivity::SettingsActivity(GfxRenderer& renderer, MappedInputManager& mappedInput,
-                                   const SettingsSection section, const ControlsGroup controlsGroup)
-    : UiListActivity("Settings", renderer, mappedInput), section(section), controlsGroup(controlsGroup) {}
+                                   const SettingsSection section, const ControlsGroup controlsGroup,
+                                   std::string bookCachePath)
+    : UiListActivity("Settings", renderer, mappedInput),
+      section(section),
+      controlsGroup(controlsGroup),
+      bookCachePath(std::move(bookCachePath)) {}
 
 void SettingsActivity::onEnter() {
   UiListActivity::onEnter();
@@ -378,7 +386,7 @@ void SettingsActivity::toggleSelectedSetting() {
     }
     setting.valueSetter((cur + 1) % totalValues);
   } else if (setting.type == SettingType::VALUE && setting.valuePtr != nullptr) {
-    const int8_t currentValue = SETTINGS.*(setting.valuePtr);
+    const uint8_t currentValue = SETTINGS.*(setting.valuePtr);
     if (currentValue + setting.valueRange.step > setting.valueRange.max) {
       SETTINGS.*(setting.valuePtr) = setting.valueRange.min;
     } else {
@@ -653,6 +661,16 @@ void SettingsActivity::toggleSelectedSetting() {
           LOG_ERR("SETTINGS", "OOM: AboutActivity");
         }
         break;
+      case SettingAction::GroupingLanguage: {
+        auto selector = makeUniqueNoThrow<BookGroupingLanguageSelectActivity>(
+            renderer, mappedInput, bookCachePath, BookGroupingLanguagePreference(bookCachePath).load());
+        if (selector) {
+          startActivityForResult(std::move(selector), [this](const ActivityResult&) { requestUpdate(); });
+        } else {
+          LOG_ERR("SETTINGS", "OOM: grouping language selector");
+        }
+        break;
+      }
       case SettingAction::None:
         // Do nothing
         break;
@@ -756,6 +774,13 @@ std::string SettingsActivity::settingValueText(const SettingInfo& setting) {
     return "";
   }
   if (setting.type == SettingType::VALUE && setting.valuePtr != nullptr) {
+    if (setting.nameId == StrId::STR_RSVP_CLAUSE_PAUSE || setting.nameId == StrId::STR_RSVP_SENTENCE_PAUSE ||
+        setting.nameId == StrId::STR_RSVP_PARAGRAPH_PAUSE) {
+      char valueBuffer[8];
+      const unsigned int tenths = SETTINGS.*(setting.valuePtr);
+      snprintf(valueBuffer, sizeof(valueBuffer), tr(STR_RSVP_PAUSE_MULTIPLIER_FORMAT), tenths / 10, tenths % 10);
+      return valueBuffer;
+    }
     if (setting.nameId == StrId::STR_TIME_TO_SLEEP) {
       if (SETTINGS.sleepTimeoutMinutes >= CrossPointSettings::SLEEP_TIMEOUT_NEVER_MINUTES) {
         return tr(STR_SLEEP_NEVER);

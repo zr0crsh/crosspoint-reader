@@ -7,6 +7,8 @@
 #include <algorithm>
 #include <cmath>
 
+#include "DisplayRegion.h"
+
 namespace BidiUtils {
 // Paragraph base direction for the Unicode BiDi algorithm (UAX#9).
 // AUTO: scan text for first strong directional character (P2/P3 rules)
@@ -302,6 +304,9 @@ class GfxRenderer {
   // (which holds a const GfxRenderer&) before measuring word widths. Safe to call on non-SD fonts (no-op).
   // styleMask: bitmask of styles to prepare (bit 0=regular, 1=bold, 2=italic, 3=bold-italic).
   void ensureSdCardFontReady(int fontId, const char* utf8Text, uint8_t styleMask = 0x0F) const;
+  // RSVP: prepare several short NUL-terminated texts (one frame's words) at once.
+  void ensureSdCardFontReady(int fontId, const char* const* utf8Texts, size_t textCount,
+                             uint8_t styleMask = 0x0F) const;
   // Packed variant for the paragraph layout path: each segment holds
   // consecutive NUL-terminated words (WordStore chunks), so a whole paragraph
   // is scanned without materializing per-word strings.
@@ -348,6 +353,25 @@ class GfxRenderer {
       HalDisplay::GrayscaleMode mode = HalDisplay::GrayscaleMode::Overlay) const;
   // Only pixels inside this screen rectangle may have changed since the last display.
   void displayWindow(int x, int y, int width, int height) const;
+
+  // ---- RSVP presentation helpers --------------------------------------------
+  using LogicalRegion = display_region::LogicalRegion;
+  using PhysicalRegion = display_region::PhysicalRegion;
+  using DisplayUpdateResult = HalDisplay::DisplayUpdateResult;
+  using WindowBaselineState = HalDisplay::WindowBaselineState;
+  using DisplayUpdateTrace = HalDisplay::DisplayUpdateTrace;
+  using ControllerDetection = HalDisplay::ControllerDetection;
+  PhysicalRegion physicalDisplayRegion(LogicalRegion logicalRegion) const;
+  LogicalRegion inkBounds(LogicalRegion safeLogical) const;
+  DisplayUpdateResult displayBufferChecked(HalDisplay::RefreshMode refreshMode = HalDisplay::FAST_REFRESH) const;
+  DisplayUpdateResult displayWindowChecked(LogicalRegion logicalRegion) const;
+  void setExperimentalWindowUpdates(bool enabled) const { display.setExperimentalWindowUpdates(enabled); }
+  bool supportsExperimentalWindowUpdates() const { return display.supportsExperimentalWindowUpdates(); }
+  void invalidateWindowBaseline() const { display.invalidateWindowBaseline(); }
+  WindowBaselineState windowBaselineState() const { return display.windowBaselineState(); }
+  DisplayUpdateTrace lastDisplayUpdateTrace() const { return display.lastDisplayUpdateTrace(); }
+  bool checkedDisplayReady() const { return display.checkedDisplayReady(); }
+  ControllerDetection controllerDetection() const { return display.controllerDetection(); }
   // Repaint a B/W rectangle over retained gray pixels; false means the caller must use its normal paint.
   bool displayRetainedGrayscaleOverlay(int x, int y, int width, int height, bool restore = false) const;
   void invertScreen() const;

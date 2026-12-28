@@ -3417,3 +3417,65 @@ void GfxRenderer::getOrientedViewableTRBL(int* outTop, int* outRight, int* outBo
       break;
   }
 }
+
+// ---- RSVP presentation helpers ----------------------------------------------
+
+void GfxRenderer::ensureSdCardFontReady(const int fontId, const char* const* utf8Texts, const size_t textCount,
+                                        const uint8_t styleMask) const {
+  if (utf8Texts == nullptr || textCount == 0) return;
+  // RSVP frames hold only a few short words; join them so the single-text
+  // path (including its RTL shaping pass) prepares every glyph in one scan.
+  std::string joined;
+  for (size_t index = 0; index < textCount; ++index) {
+    if (utf8Texts[index] == nullptr) continue;
+    if (!joined.empty()) joined.push_back(' ');
+    joined.append(utf8Texts[index]);
+  }
+  if (!joined.empty()) ensureSdCardFontReady(fontId, joined.c_str(), styleMask);
+}
+
+namespace {
+display_region::Orientation toRegionOrientation(const GfxRenderer::Orientation orientation) {
+  switch (orientation) {
+    case GfxRenderer::LandscapeClockwise:
+      return display_region::Orientation::LandscapeClockwise;
+    case GfxRenderer::PortraitInverted:
+      return display_region::Orientation::PortraitInverted;
+    case GfxRenderer::LandscapeCounterClockwise:
+      return display_region::Orientation::LandscapeCounterClockwise;
+    case GfxRenderer::Portrait:
+    default:
+      return display_region::Orientation::Portrait;
+  }
+}
+}  // namespace
+
+GfxRenderer::PhysicalRegion GfxRenderer::physicalDisplayRegion(const LogicalRegion logicalRegion) const {
+  return display_region::toPhysical(logicalRegion, toRegionOrientation(orientation), panelWidth, panelHeight);
+}
+
+GfxRenderer::LogicalRegion GfxRenderer::inkBounds(const LogicalRegion safeLogical) const {
+  return display_region::inkBounds(frameBuffer, panelWidth, panelHeight, panelWidthBytes, safeLogical,
+                                   toRegionOrientation(orientation));
+}
+
+GfxRenderer::DisplayUpdateResult GfxRenderer::displayBufferChecked(HalDisplay::RefreshMode refreshMode) const {
+  refreshMode = applyPromotedRefresh(refreshMode);
+  return display.displayBufferChecked(refreshMode, fadingFix);
+}
+
+GfxRenderer::DisplayUpdateResult GfxRenderer::displayWindowChecked(const LogicalRegion logicalRegion) const {
+  const PhysicalRegion physical = physicalDisplayRegion(logicalRegion);
+  if (!physical.valid()) {
+    DisplayUpdateResult result;
+    result.requestedKind = HalDisplay::DisplayUpdateKind::Window;
+    result.error = HalDisplay::DisplayUpdateError::InvalidRegion;
+    return result;
+  }
+  const HalDisplay::RefreshMode mode = applyPromotedRefresh(HalDisplay::FAST_REFRESH);
+  DisplayUpdateResult result = display.displayBufferChecked(mode, fadingFix);
+  result.requestedKind = HalDisplay::DisplayUpdateKind::Window;
+  result.fallback = mode != HalDisplay::FAST_REFRESH ? HalDisplay::DisplayUpdateFallback::RefreshPromoted
+                                                     : HalDisplay::DisplayUpdateFallback::ExperimentalDisabled;
+  return result;
+}

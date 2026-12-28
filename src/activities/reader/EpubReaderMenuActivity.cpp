@@ -67,6 +67,8 @@ void EpubReaderMenuActivity::buildMenuItems(std::vector<MenuItem>& items, const 
   items.clear();
   items.reserve(MAX_MENU_ITEMS);
   items.push_back({MenuAction::SELECT_CHAPTER, StrId::STR_SELECT_CHAPTER});
+  items.push_back({MenuAction::RSVP_MODE, StrId::STR_RSVP_MODE});
+  items.push_back({MenuAction::GROUPING_LANGUAGE, StrId::STR_RSVP_GROUPING_LANGUAGE});
   if (hasFootnotes) {
     items.push_back({MenuAction::FOOTNOTES, StrId::STR_FOOTNOTES});
   }

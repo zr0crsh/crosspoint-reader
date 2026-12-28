@@ -217,8 +217,13 @@ void XMLCALL ContentOpfParser::startElement(void* userData, const XML_Char* name
   }
 
   if (self->state == IN_METADATA && xmlLocalNameEquals(name, "language")) {
-    self->state = IN_BOOK_LANGUAGE;
-    self->metadataSpacePending = false;
+    // EPUB metadata may contain several dc:language elements. The first one
+    // in document order is the publication language used for RSVP Auto mode.
+    if (!self->languageCaptured) {
+      self->languageCaptured = true;
+      self->state = IN_BOOK_LANGUAGE;
+      self->metadataSpacePending = false;
+    }
     return;
   }
 

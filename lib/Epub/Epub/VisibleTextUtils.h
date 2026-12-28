@@ -57,4 +57,10 @@ inline std::string_view entityText(const char* markup, const int len) {
   return value ? std::string_view(value) : std::string_view(markup, static_cast<size_t>(len));
 }
 
+inline bool isUtf8Continuation(const uint8_t byte) { return (byte & 0xC0) == 0x80; }
+
+inline bool isNormalizedCrLfContinuation(const uint8_t byte, const bool previousWasCr) {
+  return byte == '\n' && previousWasCr;
+}
+
 }  // namespace VisibleTextUtils

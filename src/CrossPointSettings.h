@@ -5,6 +5,8 @@
 #include <BoardConfig.h>
 #include <Epub/ReaderRenderSpec.h>
 #include <PersistableStore.h>
+#include <RsvpPaceLimits.h>
+#include <RsvpSettings.h>
 #include <SdCardFontRegistry.h>
 #include <VectorFontSupport.h>
 
@@ -186,6 +188,38 @@ class CrossPointSettings : public PersistableStore<CrossPointSettings> {
     LONG_PRESS_MENU_FUNCTION_COUNT
   };
 
+  // RSVP ORP guide presentation. The numeric values are persisted in
+  // settings.json; append new styles rather than reordering these values.
+  enum RSVP_GUIDE_STYLE { RSVP_GUIDES_OFF = 0, RSVP_GUIDES_ON = 1, RSVP_GUIDE_STYLE_COUNT };
+
+  static constexpr uint8_t RSVP_PACE_MIN_WPM = rsvp::MINIMUM_PACE_WPM;
+  static constexpr uint8_t RSVP_PACE_STEP_WPM = rsvp::PACE_STEP_WPM;
+  static constexpr uint8_t RSVP_DEFAULT_PACE_WPM = rsvp::DEFAULT_PACE_WPM;
+  // Boards without a measured RSVP refresh budget (including the X4 Classic in
+  // this port) use the conservative uncalibrated ceiling.
+  static constexpr rsvp::DisplayProfile RSVP_DISPLAY_PROFILE =
+#if FREEINK_DEVICE_X4PRO
+      rsvp::DisplayProfile::X4Pro;
+#elif FREEINK_DEVICE_X4 || FREEINK_DEVICE_X3
+      // One ESP32-C3 build serves both; use the slower (X4) of the two budgets.
+      rsvp::DisplayProfile::X4;
+#else
+      rsvp::DisplayProfile::Uncalibrated;
+#endif
+  static constexpr uint8_t RSVP_PACE_MAX_WPM = rsvp::maximumPaceWpm(RSVP_DISPLAY_PROFILE);
+  static constexpr rsvp::DisplayProfile rsvpDisplayProfile() { return RSVP_DISPLAY_PROFILE; }
+  static constexpr uint8_t rsvpMaximumPaceWpm() { return RSVP_PACE_MAX_WPM; }
+  static constexpr uint8_t RSVP_FONT_SIZE_MIN = 12;
+  static constexpr uint8_t RSVP_FONT_SIZE_MAX = 18;
+  static constexpr uint8_t RSVP_FONT_SIZE_STEP = 2;
+  static constexpr uint8_t RSVP_DEFAULT_FONT_SIZE = 14;
+  static constexpr uint8_t RSVP_SHORT_WORD_GROUPING_DEFAULT = rsvp::SHORT_WORD_GROUPING_DEFAULT;
+  static constexpr uint8_t RSVP_PAUSE_MIN_TENTHS = 10;
+  static constexpr uint8_t RSVP_PAUSE_MAX_TENTHS = 40;
+  static constexpr uint8_t RSVP_CLAUSE_PAUSE_DEFAULT_TENTHS = 15;
+  static constexpr uint8_t RSVP_SENTENCE_PAUSE_DEFAULT_TENTHS = 20;
+  static constexpr uint8_t RSVP_PARAGRAPH_PAUSE_DEFAULT_TENTHS = 25;
+
   // Hide battery percentage
   enum HIDE_BATTERY_PERCENTAGE { HIDE_NEVER = 0, HIDE_READER = 1, HIDE_ALWAYS = 2, HIDE_BATTERY_PERCENTAGE_COUNT };
 
@@ -354,6 +388,15 @@ class CrossPointSettings : public PersistableStore<CrossPointSettings> {
   uint8_t publisherFonts = 1;
   // Focus Reading - emphasizes the first part of words with bold
   uint8_t focusReadingEnabled = 0;
+  // RSVP settings are global (not per-book) and persist with the regular settings file.
+  uint8_t rsvpPaceWpm = RSVP_DEFAULT_PACE_WPM;
+  uint8_t rsvpFontSize = RSVP_DEFAULT_FONT_SIZE;
+  uint8_t rsvpGuideStyle = RSVP_GUIDES_ON;
+  uint8_t rsvpShortWordGroupingEnabled = RSVP_SHORT_WORD_GROUPING_DEFAULT;
+  // Deliberate linguistic pauses, stored as tenths of the base frame interval.
+  uint8_t rsvpClausePauseTenths = RSVP_CLAUSE_PAUSE_DEFAULT_TENTHS;
+  uint8_t rsvpSentencePauseTenths = RSVP_SENTENCE_PAUSE_DEFAULT_TENTHS;
+  uint8_t rsvpParagraphPauseTenths = RSVP_PARAGRAPH_PAUSE_DEFAULT_TENTHS;
   // Reading Guidelines - draws a thin line under each line of body text
   uint8_t readingGuidelinesEnabled = 0;
   uint8_t readerMenuStyle = READER_MENU_LIST;
@@ -474,6 +517,7 @@ class CrossPointSettings : public PersistableStore<CrossPointSettings> {
   int getReaderFontId() const;
   // The reader font nearest pointSize (an SD family has one size).
   int getReaderFontId(uint8_t pointSize) const;
+  int getReaderFontIdAtSize(const uint8_t pointSize) const { return getReaderFontId(pointSize); }
 
   // Drop the SD font selection and fall back to the built-in family. The reader
   // point size comes back into BUILTIN_READER_POINT_SIZES with it, since that is

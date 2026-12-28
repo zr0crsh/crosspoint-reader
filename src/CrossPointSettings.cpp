@@ -313,6 +313,21 @@ bool CrossPointSettings::fromJson(JsonVariantConst doc) {
       clamp(doc["frontButtonRight"] | (uint8_t)FRONT_HW_RIGHT, FRONT_BUTTON_HARDWARE_COUNT, FRONT_HW_RIGHT);
   validateFrontButtonMapping(s);
 
+  // RSVP values: the web API and older files may hold any in-range number, but
+  // the on-device picker only offers stepped values up to this board's ceiling.
+  {
+    const uint8_t pace = rsvp::normalizePaceWpm(rsvpPaceWpm, RSVP_DISPLAY_PROFILE);
+    if (pace != rsvpPaceWpm) {
+      rsvpPaceWpm = pace;
+      needsResave = true;
+    }
+    if (rsvpFontSize < RSVP_FONT_SIZE_MIN || rsvpFontSize > RSVP_FONT_SIZE_MAX ||
+        (rsvpFontSize - RSVP_FONT_SIZE_MIN) % RSVP_FONT_SIZE_STEP != 0) {
+      rsvpFontSize = RSVP_DEFAULT_FONT_SIZE;
+      needsResave = true;
+    }
+  }
+
   // Reader font size — an actual point size since 1.5. Files written by 1.4 and
   // earlier hold the old SMALL/MEDIUM/LARGE/EXTRA_LARGE slot in 0..3; no font is
   // renderable at those sizes, so the range is unambiguous and folds to the

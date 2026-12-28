@@ -107,6 +107,9 @@ void ActivityManager::renderTaskLoop() {
 #endif
       paintedVisit.store(renderingVisit, std::memory_order_release);
     }
+    // Give the main task a chance to consume controls before a queued render
+    // reacquires the mutex. This matters while RSVP uses back-to-back refreshes.
+    lock.unlock();
     // Notify any task blocked in requestUpdateAndWait() that the render is done.
     TaskHandle_t waiter = nullptr;
     taskENTER_CRITICAL(&activityManagerSpinlock);
@@ -116,6 +119,7 @@ void ActivityManager::renderTaskLoop() {
     if (waiter) {
       xTaskNotify(waiter, 1, eIncrement);
     }
+    vTaskDelay(1);
   }
 }
 
@@ -390,7 +394,8 @@ void ActivityManager::goToPlugins() {
   replaceActivity(std::make_unique<PluginCatalogActivity>(renderer, mappedInput, /*rootMode=*/true));
 }
 
-bool ActivityManager::goToReader(std::string path, const bool allowFastInitialRefresh) {
+bool ActivityManager::goToReader(std::string path, const bool allowFastInitialRefresh,
+                                 const ReaderLaunchContext& launchContext) {
   if (path.empty()) {
     goToFileBrowser("/");
     return true;
@@ -406,7 +411,8 @@ bool ActivityManager::goToReader(std::string path, const bool allowFastInitialRe
     return true;
   }
 
-  auto activity = ReaderActivity::create(renderer, mappedInput, std::move(path), allowFastInitialRefresh);
+  auto activity =
+      ReaderActivity::create(renderer, mappedInput, std::move(path), allowFastInitialRefresh, launchContext);
   if (!activity) return false;
   replaceActivity(std::move(activity));
   return true;

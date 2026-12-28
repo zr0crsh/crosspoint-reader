@@ -29,6 +29,7 @@
 
 #include "../../util/BookmarkFile.h"
 #include "BookFontSystem.h"
+#include "BookGroupingLanguageSelectActivity.h"
 #include "BookmarkEntry.h"
 #include "ChapterBuildGate.h"
 #include "ClipSelectionActivity.h"
@@ -345,6 +346,17 @@ bool EpubReaderActivity::loadBook() {
     }
   }
   if (!progressLoaded) fallbackSpineIndex = currentSpineIndex;
+
+  // Returning from RSVP: open the chapter that holds the last shown word and
+  // jump to the page containing its visible-text offset.
+  if (launchContext.anchor.valid && launchContext.anchor.spineIndex < epub->getSpineItemsCount()) {
+    currentSpineIndex = launchContext.anchor.spineIndex;
+    nextPageNumber = 0;
+    cachedSpineIndex = currentSpineIndex;
+    cachedVisibleTextOffset.reset();
+    cachedChapterTotalPageCount = 0;
+    pendingOffsetJump = launchContext.anchor.visibleTextOffset;
+  }
 
   // A finished book reopens on its last page.
   if (isAtEndOfBook()) onReturnFromEndOfBook();
@@ -803,6 +815,11 @@ void EpubReaderActivity::loop() {
   }
 
   rememberBookOnceRendered();
+
+  if (rsvpSwitchPending && section && !section->isBuilding()) {
+    switchToRsvp();
+    return;
+  }
 
   // The radio stopped for a chapter build: once the render task has let go of the lock, that page
   // is on screen; once the build tick below has finished the chapter, no parser is left alive and
@@ -1463,6 +1480,22 @@ void EpubReaderActivity::onReaderMenuConfirm(EpubReaderMenuActivity::MenuAction 
       openDictionaryWordSelect();
       break;
     }
+    case EpubReaderMenuActivity::MenuAction::RSVP_MODE: {
+      switchToRsvp();
+      return;
+    }
+    case EpubReaderMenuActivity::MenuAction::GROUPING_LANGUAGE: {
+      const auto current = epub->getGroupingLanguagePreference().load();
+      auto selector =
+          makeUniqueNoThrow<BookGroupingLanguageSelectActivity>(renderer, mappedInput, epub->getCachePath(), current);
+      if (!selector) {
+        LOG_ERR("ERS", "OOM: grouping language selector");
+        openReaderMenu();
+        return;
+      }
+      startActivityForResult(std::move(selector), [this](const ActivityResult&) { openReaderMenu(); });
+      break;
+    }
     case EpubReaderMenuActivity::MenuAction::DISPLAY_QR: {
       if (section && section->currentPage >= 0 && section->currentPage < section->pageCount) {
         std::string fullText = section->getTextFromSectionFile();
@@ -1941,8 +1974,14 @@ void EpubReaderActivity::renderBook() {
 
     const bool cacheLoaded = section->loadSectionFile(renderSpec);
     if (cacheLoaded) {
-      cachedChapterTotalPageCount = 0;
-      cachedVisibleTextOffset.reset();
+      // Ordinary Paged progress already has a stable page number for this
+      // exact cache. RSVP progress deliberately stores pageCount=0 and relies
+      // on its visible offset, which must still be mapped through a complete
+      // cached section after sleep/reopen.
+      if (cachedChapterTotalPageCount != 0) {
+        cachedChapterTotalPageCount = 0;
+        cachedVisibleTextOffset.reset();
+      }
     }
     const bool cacheComplete = cacheLoaded && !section->isPartial();
     const bool explicitOffsetJump = pendingOffsetJump.has_value();
@@ -4027,4 +4066,38 @@ CrossPointPosition EpubReaderActivity::getCurrentPosition() const {
     localPos.hasParagraphIndex = true;
   }
   return localPos;
+}
+
+void EpubReaderActivity::switchToRsvp() {
+  rsvp::ResumeAnchor anchor;
+  if (section && !section->isBuilding() && section->currentPage >= 0 && section->currentPage < section->pageCount) {
+    const auto page = static_cast<uint16_t>(section->currentPage);
+    // Coming back from RSVP without paging away: continue from the exact word
+    // RSVP stopped on rather than from the top of the page.
+    if (launchContext.anchor.valid && launchContext.anchor.spineIndex == static_cast<uint16_t>(currentSpineIndex)) {
+      const auto anchorPage = section->getPageForVisibleTextOffset(launchContext.anchor.visibleTextOffset);
+      if (anchorPage.has_value() && *anchorPage == page) anchor = launchContext.anchor;
+    }
+    if (!anchor.valid) {
+      const auto offset = section->getVisibleTextOffsetForPage(page);
+      if (offset.has_value()) {
+        anchor = {.spineIndex = static_cast<uint16_t>(currentSpineIndex),
+                  .visibleTextOffset = *offset,
+                  .sameOffsetOrdinal = 0,
+                  .valid = true};
+      }
+    }
+  }
+  if (!anchor.valid) {
+    // A chapter/link/percent jump may have discarded the old Section before
+    // the destination page is built. Finish the switch from loop() once the
+    // live Section is available instead of reusing a stale offset.
+    rsvpSwitchPending = true;
+    requestUpdate();
+    return;
+  }
+  rsvpSwitchPending = false;
+  activityManager.goToReader(bookPath, false,
+                             ReaderLaunchContext{ReaderLaunchMode::Rsvp, anchor, false, 0, 0, false, false,
+                                                 launchContext.bookRevision});
 }

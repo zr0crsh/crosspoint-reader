@@ -50,6 +50,7 @@ enum class SettingAction {
   ControlsSide,
   ControlsTouch,
   About,
+  GroupingLanguage,  // RSVP: per-book grouping language (only when opened from a book)
 #if FREEINK_DEVICE_EEGO_A4
   CalibrateDisplay,
 #endif
@@ -135,6 +136,8 @@ class SettingsActivity final : public UiListActivity {
   const SettingsSection section;
   const ControlsGroup controlsGroup;
   std::vector<SettingInfo> settings;
+  // Set when opened from the RSVP reader: enables the per-book grouping-language row.
+  std::string bookCachePath;
 
   bool preserveQuickResumeTimeoutOn = false;
   bool quickResumeTimeoutAutoEnabled = false;
@@ -168,7 +171,7 @@ class SettingsActivity final : public UiListActivity {
 
  public:
   SettingsActivity(GfxRenderer& renderer, MappedInputManager& mappedInput, SettingsSection section,
-                   ControlsGroup controlsGroup = ControlsGroup::Root);
+                   ControlsGroup controlsGroup = ControlsGroup::Root, std::string bookCachePath = {});
   void onEnter() override;
   void render(RenderLock&& lock) override;
 };

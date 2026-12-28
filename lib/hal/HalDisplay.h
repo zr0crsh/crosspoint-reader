@@ -104,6 +104,59 @@ class HalDisplay {
   void drawImage(const uint8_t* imageData, uint16_t x, uint16_t y, uint16_t w, uint16_t h,
                  bool fromProgmem = false) const;
 
+
+  // ---- RSVP checked-presentation API -------------------------------------
+  // CrossRSVP drives its word frames through a "checked" display path that can
+  // report what kind of update actually ran. This port keeps the API but does
+  // not patch the FreeInk panel drivers: window updates are never eligible, so
+  // every RSVP frame uses the normal full-frame refresh path.
+  enum class ControllerConfidence : uint8_t { Confirmed, Assumed, Inconclusive };
+  struct ControllerDetection {
+    Controller controller;
+    ControllerConfidence confidence;
+    bool isX3;
+  };
+  ControllerDetection controllerDetection() const;
+
+  enum class DisplayUpdateKind : uint8_t { None, Full, Window, Cleanup };
+  enum class DisplayUpdateError : uint8_t { None, InvalidRegion, BusyNotReady, BusyTimeout };
+  enum class DisplayUpdateFallback : uint8_t {
+    None,
+    ExperimentalDisabled,
+    UnsupportedModel,
+    UnsupportedController,
+    InconclusiveController,
+    UnsupportedDriver,
+    Inverted,
+    BaselineInvalid,
+    RefreshPromoted
+  };
+  struct DisplayUpdateResult {
+    DisplayUpdateKind requestedKind = DisplayUpdateKind::None;
+    DisplayUpdateKind actualKind = DisplayUpdateKind::None;
+    DisplayUpdateError error = DisplayUpdateError::None;
+    DisplayUpdateFallback fallback = DisplayUpdateFallback::None;
+    uint32_t durationMs = 0;
+
+    constexpr bool succeeded() const {
+      return error == DisplayUpdateError::None && actualKind != DisplayUpdateKind::None;
+    }
+  };
+  enum class WindowBaselineState : uint8_t { Invalid, Resyncing, Valid };
+  struct DisplayUpdateTrace {
+    bool valid = false;
+  };
+
+  DisplayUpdateResult displayBufferChecked(RefreshMode mode = RefreshMode::FAST_REFRESH, bool turnOffScreen = false);
+  DisplayUpdateResult displayWindowChecked(uint16_t x, uint16_t y, uint16_t width, uint16_t height,
+                                           bool turnOffScreen = false);
+  void setExperimentalWindowUpdates(bool enabled);
+  bool supportsExperimentalWindowUpdates() const { return false; }
+  void invalidateWindowBaseline() {}
+  WindowBaselineState windowBaselineState() const { return WindowBaselineState::Invalid; }
+  DisplayUpdateTrace lastDisplayUpdateTrace() const { return {}; }
+  bool checkedDisplayReady() const { return true; }
+
   void displayBuffer(RefreshMode mode = RefreshMode::FAST_REFRESH, bool turnOffScreen = false);
   void displayWindow(uint16_t x, uint16_t y, uint16_t w, uint16_t h, bool turnOffScreen);
   // Non-blocking refresh (shadow-free): starts the panel waveform and returns

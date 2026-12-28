@@ -58,6 +58,10 @@ class Activity {
   // that run their own grayscale passes over a full-screen image opt out.
   virtual bool wantsGrayFrame() const { return !isReaderActivity(); }
   virtual bool handleHomeGesture() { return false; }
+  // RSVP: called before ActivityManager opens a system-owned modal over this activity.
+  virtual void onSystemModalOpening() {}
+  // RSVP: true while the activity must recover a failed checked display update.
+  virtual bool displayRecoveryPending() const { return false; }
   virtual ScreenshotInfo getScreenshotInfo() const { return {}; }
 
   // Start a new activity without destroying the current one

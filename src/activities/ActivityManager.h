@@ -12,6 +12,7 @@
 
 #include "GfxRenderer.h"
 #include "MappedInputManager.h"
+#include "activities/reader/ReaderLaunchMode.h"
 #include "settings/SettingsSection.h"
 #include "util/EdgeLightSlide.h"
 #include "util/ScreenshotInfo.h"
@@ -97,7 +98,8 @@ class ActivityManager {
   bool goToLibrary();
   void goToBrowser();
   void goToPlugins();
-  bool goToReader(std::string path, bool allowFastInitialRefresh = false);
+  bool goToReader(std::string path, bool allowFastInitialRefresh = false,
+                  const ReaderLaunchContext& launchContext = {});
   bool goToSleep(bool fromTimeout = false);
   void goToBoot();
   void goToFullScreenMessage(std::string message, EpdFontFamily::Style style = EpdFontFamily::REGULAR);
