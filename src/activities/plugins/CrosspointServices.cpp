@@ -26,6 +26,7 @@
 #include <WiFi.h>
 #include <WifiCredentialStore.h>
 #include <WolfsslCrypto.h>  // freeink::content::WolfsslCrypto
+#include "network/WifiRadioTune.h"
 #include <sdk/dessen_abi.h>
 #include <strings.h>
 #include <time.h>
@@ -825,7 +826,7 @@ bool CrosspointServices::serviceAsyncWork() {
         result_ = DSN_ERR_IO;
         break;
       }
-      WiFi.begin(cred->ssid.c_str(), cred->password.c_str());
+      wifitune::connectStrongestAp(cred->ssid.c_str(), cred->password.c_str());
       wifiStart_ = millis();
       pending_ = Op::WifiConnecting;
       return false;

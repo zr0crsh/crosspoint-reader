@@ -16,6 +16,7 @@
 #include "activities/util/KeyboardEntryActivity.h"
 #include "components/UITheme.h"
 #include "fontIds.h"
+#include "network/WifiRadioTune.h"
 #include "util/PluginEvents.h"
 
 namespace fui = freeink::ui;
@@ -468,11 +469,7 @@ void WifiSelectionActivity::attemptConnection() {
     LOG_ERR("WIFI", "Failed to read station MAC for hostname (err=%d)", static_cast<int>(macResult));
   }
 
-  if (selectedRequiresPassword && !enteredPassword.empty()) {
-    WiFi.begin(selectedSSID.c_str(), enteredPassword.c_str());
-  } else {
-    WiFi.begin(selectedSSID.c_str());
-  }
+  wifitune::connectStrongestAp(selectedSSID.c_str(), selectedRequiresPassword ? enteredPassword.c_str() : nullptr);
 }
 
 void WifiSelectionActivity::checkConnectionStatus() {

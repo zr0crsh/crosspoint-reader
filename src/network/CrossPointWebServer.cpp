@@ -21,6 +21,7 @@
 #include <Util.h>
 #include <VectorFontSupport.h>
 #include <WiFi.h>
+#include "network/WifiRadioTune.h"
 #include <WolfsslCrypto.h>
 #include <base64.h>
 #include <esp_efuse.h>
@@ -344,6 +345,7 @@ void CrossPointWebServer::begin(GfxRenderer& renderer) {
   // Disable WiFi sleep to improve responsiveness and prevent 'unreachable' errors.
   // This is critical for reliable web server operation on ESP32.
   WiFi.setSleep(false);
+  WiFi.setTxPower(wifitune::STA_TX_POWER);
   // Default varies by ESP32 core version. The activity's loss-recovery loop
   // relies on driver retries during transient disconnects.
   WiFi.setAutoReconnect(true);

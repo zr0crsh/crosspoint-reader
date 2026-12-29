@@ -22,6 +22,7 @@
 #include <VectorFontSupport.h>
 #include <WiFi.h>
 #include <XteinkDetect.h>
+#include "network/WifiRadioTune.h"
 #ifdef CROSSPOINT_PACKED_BUILTIN_FONTS
 #include <BuiltinFontsShared.generated.h>
 #else
@@ -474,7 +475,7 @@ static bool joinWifiForSleep(const bool showPopup) {
     LOG_INF("SLP", "Joining %s", network.ssid.c_str());
     WiFi.disconnect(true, true);
     delay(100);
-    WiFi.begin(network.ssid.c_str(), network.password.c_str());
+    wifitune::connectStrongestAp(network.ssid.c_str(), network.password.c_str());
     const unsigned long joinDeadline = millis() + 10000;
     while (WiFi.status() != WL_CONNECTED && millis() < joinDeadline) {
       delay(100);
@@ -1293,7 +1294,7 @@ void loop() {
           LOG_INF("DEBUGHOOK", "Connecting to WiFi SSID '%s'", ssid.c_str());
           powerManager.setPowerSaving(false);  // avoid WiFi init during clock-scaled low-power mode
           WiFi.mode(WIFI_STA);
-          WiFi.begin(ssid.c_str(), password.c_str());
+          wifitune::connectStrongestAp(ssid.c_str(), password.c_str());
           debugWifiConnecting = true;
           debugWifiStartedAt = millis();
         }
