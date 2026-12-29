@@ -633,7 +633,7 @@ static void sendStaticContent(WebServer* server, const char* data, size_t len, c
   server->sendHeader("Content-Encoding", "gzip");
   server->sendHeader("ETag", etag);
   // no-cache: the browser may cache, but must revalidate (conditional GET)
-  // before reuse â€” this is what unlocks 304 responses.
+  // before reuse — this is what unlocks 304 responses.
   server->sendHeader("Cache-Control", "no-cache");
   server->send_P(200, contentType, data, len);
 }
@@ -1470,7 +1470,7 @@ void CrossPointWebServer::handleDelete() const {
       f.close();
       success = Storage.rmdir(itemPath.c_str());
     } else {
-      // It's a file (or couldn't open as dir) â€” remove file
+      // It's a file (or couldn't open as dir) — remove file
       if (f) f.close();
       success = removeBookFile(itemPath.c_str());
     }
@@ -1495,7 +1495,7 @@ void CrossPointWebServer::handleSettingsPage() const {
 
 void CrossPointWebServer::handleGetSettings() const {
   // Pass the SD font registry so the fontFamily setting's enumStringValues
-  // includes SD-resident families â€” otherwise the web API only exposes the
+  // includes SD-resident families — otherwise the web API only exposes the
   // three built-in fonts.
   std::vector<DictionaryEntry> dictionaries;
   DictionaryRegistry::discover(dictionaries);
@@ -1699,9 +1699,9 @@ void CrossPointWebServer::handleGetOpdsServers() const {
     doc["name"] = servers[i].name;
     doc["url"] = servers[i].url;
     doc["username"] = servers[i].username;
-    // Never expose passwords over the API â€” only indicate whether one is set
+    // Never expose passwords over the API — only indicate whether one is set
     doc["hasPassword"] = !servers[i].password.empty();
-    // Header values may hold secrets (e.g. an auth proxy token) â€” same treatment as passwords
+    // Header values may hold secrets (e.g. an auth proxy token) — same treatment as passwords
     JsonArray headersArr = doc["headers"].to<JsonArray>();
     for (const auto& header : servers[i].customHeaders) {
       JsonObject h = headersArr.add<JsonObject>();
@@ -1736,13 +1736,13 @@ void CrossPointWebServer::handlePostOpdsServer() {
   opdsServer.username = doc["username"] | std::string("");
 
   // The password field is optional in the JSON payload. When absent (vs. present but empty),
-  // we preserve the existing password â€” the web UI omits it when the user hasn't changed it.
+  // we preserve the existing password — the web UI omits it when the user hasn't changed it.
   bool hasPasswordField = doc["password"].is<const char*>() || doc["password"].is<std::string>();
   std::string password = doc["password"] | std::string("");
 
   // Custom headers: the "headers" array is optional and, when present, is expected to have
   // one entry per slot. Each entry's "value" key is optional the same way "password" is above
-  // â€” absent means preserve that slot's existing value on update.
+  // — absent means preserve that slot's existing value on update.
   bool hasHeadersField = doc["headers"].is<JsonArrayConst>();
   std::array<std::string, OpdsServer::MAX_CUSTOM_HEADERS> headerNames;
   std::array<bool, OpdsServer::MAX_CUSTOM_HEADERS> headerValueProvided{};
@@ -1773,7 +1773,7 @@ void CrossPointWebServer::handlePostOpdsServer() {
       if (hasHeadersField) {
         opdsServer.customHeaders[i].name = headerNames[i];
         if (headerNames[i].empty()) {
-          // An empty name clears the slot outright â€” never leave a stale value
+          // An empty name clears the slot outright — never leave a stale value
           // paired with no name, even if the payload omitted "value".
           opdsServer.customHeaders[i].value.clear();
         } else {
@@ -1844,7 +1844,7 @@ void CrossPointWebServer::handleGetWifiNetworks() const {
     doc.clear();
     doc["index"] = i;
     doc["ssid"] = credentials[i].ssid;
-    // Never expose Wi-Fi passwords over the API â€” only indicate whether one is set
+    // Never expose Wi-Fi passwords over the API — only indicate whether one is set
     doc["hasPassword"] = credentials[i].hasPassword;
     doc["isLastConnected"] = credentials[i].isLastConnected;
 
@@ -2553,7 +2553,7 @@ void CrossPointWebServer::handleFetch() {
     http.setUserAgent("CrossPoint");
     // The SecureNet transport ships no CA bundle, so peer verification always
     // fails (wolfSSL -188); skip it like HttpDownloader does. Traffic stays
-    // TLS-encrypted, just unauthenticated â€” matching the prior library-lending flow.
+    // TLS-encrypted, just unauthenticated — matching the prior library-lending flow.
     http.setInsecure();
     // Some delivery servers assemble books on the fly and can stall mid-body
     // while packaging; the default 15s no-data timeout truncates those downloads.

@@ -201,7 +201,7 @@ void WifiSelectionActivity::processWifiScanResults() {
     return;
   }
 
-  // Scan complete, process results â€” deduplicate in-place, keeping strongest signal
+  // Scan complete, process results — deduplicate in-place, keeping strongest signal
   networks.clear();
   networks.reserve(scanResult);
 
