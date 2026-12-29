@@ -1,13 +1,8 @@
 #pragma once
 
 #include <WiFi.h>
-
 #include <cstring>
 
-// Shared station radio tuning for X4 Classic:
-// - 11 dBm TX power avoids RF self-interference and transient brownouts on the compact antenna.
-// - Modem sleep disabled prevents beacon timeouts during handshakes and transfers.
-// - Pinning to the strongest BSSID + channel stops mesh/dual-band APs from latching onto weak nodes.
 namespace wifitune {
 
 inline constexpr wifi_power_t STA_TX_POWER = WIFI_POWER_11dBm;
@@ -50,3 +45,4 @@ inline void connectStrongestAp(const char* ssid, const char* password) {
   WiFi.setTxPower(STA_TX_POWER);
 }
 
+}  // namespace wifitune
