@@ -24,9 +24,9 @@
 #include <Memory.h>
 #include <Utf8.h>
 #include <WiFi.h>
+#include "network/WifiRadioTune.h"
 #include <WifiCredentialStore.h>
 #include <WolfsslCrypto.h>  // freeink::content::WolfsslCrypto
-#include "network/WifiRadioTune.h"
 #include <sdk/dessen_abi.h>
 #include <strings.h>
 #include <time.h>
@@ -238,7 +238,7 @@ bool CrosspointServices::randomBytes(uint8_t* out, uint32_t n) {
   return true;
 }
 
-// Per-app device id = hex(sha256(deviceSecret || appName)) — matches the web
+// Per-app device id = hex(sha256(deviceSecret || appName)) â€” matches the web
 // status route, and is unlinkable across apps.
 int CrosspointServices::deviceId(char* out, uint32_t cap) {
   uint8_t secret[32];
@@ -487,7 +487,7 @@ static int packPlaceholderCover(uint8_t* out, uint32_t cap, int w, int h) {
 
 // A book's cover as a dithered 1-bit bitmap scaled to `height`: writes
 // {u16 w, u16 h} then the packed MSB-first rows (the dsn_bitmap BW format).
-// Generates and caches the thumbnail on first use (the slow part — decoding the
+// Generates and caches the thumbnail on first use (the slow part â€” decoding the
 // cover image), so apps request one per redraw. A book with no usable cover
 // gets the firmware's placeholder, so it never returns 0 for a real book. PSRAM
 // only: the decode/scale buffers are too large for a C3's internal RAM.
@@ -611,7 +611,7 @@ int CrosspointServices::rsaDecrypt(int flags, const uint8_t* priv, uint32_t pn, 
 int CrosspointServices::rsaSign(int algo, const uint8_t* priv, uint32_t pn, const uint8_t* digest, uint32_t dn,
                                 uint8_t* out, uint32_t cap) {
   // The firmware primitive signs a 20-byte (SHA-1) digest, PKCS#1 v1.5, no
-  // DigestInfo, into a 128-byte (1024-bit) signature — exactly the one case the
+  // DigestInfo, into a 128-byte (1024-bit) signature â€” exactly the one case the
   // first consumer needs. Other hash/DigestInfo combinations are not provided.
   if ((algo & 0x7f) != DSN_HASH_SHA1 || !(algo & DSN_SIGN_NODIGESTINFO)) return DSN_ERR_INVALID;
   if (dn != 20 || cap < 128) return DSN_ERR_TOO_BIG;
@@ -651,7 +651,7 @@ int CrosspointServices::battery() {
   // Second byte: power state, from the same external-power signal the status bar
   // uses (board-aware: USB-detect pin, charger IC, or charging state). Some
   // boards read "not connected" at charge termination, so a full battery there
-  // reports BATTERY — matching the status bar, which drops its bolt the same way.
+  // reports BATTERY â€” matching the status bar, which drops its bolt the same way.
   uint8_t state;
   if (!gpio.isUsbConnected())
     state = DSN_PWR_BATTERY;

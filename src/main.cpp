@@ -21,8 +21,8 @@
 #include <TrustedTime.h>
 #include <VectorFontSupport.h>
 #include <WiFi.h>
-#include <XteinkDetect.h>
 #include "network/WifiRadioTune.h"
+#include <XteinkDetect.h>
 #ifdef CROSSPOINT_PACKED_BUILTIN_FONTS
 #include <BuiltinFontsShared.generated.h>
 #else
@@ -240,7 +240,7 @@ void silentRestartToJoinNetwork() {
   if (deepSleepInProgress) return;
 #if FREEINK_CAP_TOUCH
   // A software reset would cycle touch/frontlight rails; those boards proceed
-  // into Join Network without the fresh-heap reboot (return, don't stop WiFi —
+  // into Join Network without the fresh-heap reboot (return, don't stop WiFi â€”
   // this runs on the way *in*, unlike the exit-time silentRestart()).
   if (BoardConfig::hasTouch()) return;
 #endif
@@ -494,8 +494,8 @@ static bool joinWifiForSleep(const bool showPopup) {
 constexpr pluginevents::DrainLimits SLEEP_DRAIN_LIMITS{4, 15000};
 
 // Plugin-event delivery on the way into deep sleep. sleep.enter is delivered
-// now — over the live connection, or by bringing WiFi up when a plugin
-// subscribes (e.g. fetching a fresh /sleep.bmp so THIS sleep shows it — the
+// now â€” over the live connection, or by bringing WiFi up when a plugin
+// subscribes (e.g. fetching a fresh /sleep.bmp so THIS sleep shows it â€” the
 // drain runs before goToSleep() renders the sleep screen). The connect path
 // is skipped on low battery. After joining, the drain runs within
 // SLEEP_DRAIN_LIMITS; blocking SDK DNS/TCP connect can exceed its deadline.
@@ -509,7 +509,7 @@ static void deliverSleepPluginEvents(const bool allowNetwork) {
   activityManager.prepareForSleep();
 
   // Sleeping straight out of a book is the common flow, but the reader's own
-  // reader.exit only fires later, inside goToSleep() — after this drain. Carry
+  // reader.exit only fires later, inside goToSleep() â€” after this drain. Carry
   // the book and progress on sleep.enter itself so a sync handler bound to it
   // pushes current progress on THIS connection, not the next one.
   pluginevents::Var vars[3];
@@ -806,7 +806,7 @@ void setup() {
   const bool rebootedFromPanic = HalSystem::isRebootFromPanic();
 
   // Read-and-clear so a panic later in setup() doesn't loop into silent reboot.
-  // Bound the target range too — RTC_NOINIT memory is uninitialized on cold boot.
+  // Bound the target range too â€” RTC_NOINIT memory is uninitialized on cold boot.
   const bool isSilentReboot = (silentRebootMagic == SILENT_REBOOT_MAGIC);
   const uint32_t snapshotTarget =
       (isSilentReboot && silentRebootTarget <= SILENT_REBOOT_TARGET_MAX) ? silentRebootTarget : 0;
@@ -846,15 +846,15 @@ void setup() {
 #endif
 
   const auto wakeupReason = gpio.getWakeupReason();
-  // Sample the wake hold now — a click wake is released within milliseconds of
-  // boot — but defer the sleep-or-boot decision until SETTINGS is loaded below:
+  // Sample the wake hold now â€” a click wake is released within milliseconds of
+  // boot â€” but defer the sleep-or-boot decision until SETTINGS is loaded below:
   // click-to-wake is a setting, and an X4 battery power-off cuts all power, so
   // only SD state survives to the next boot.
   constexpr unsigned long WAKE_HOLD_MS = PowerButtonInput::LONG_PRESS_MS;
   const bool wakeHoldVerified =
       wakeupReason != HalGPIO::WakeupReason::PowerButton || gpio.verifyPowerButtonWakeup(WAKE_HOLD_MS);
 
-  // X4 Pro and X4 Classic both map BTN_UP to GPIO0 — an ESP32-S3 boot strap — so
+  // X4 Pro and X4 Classic both map BTN_UP to GPIO0 â€” an ESP32-S3 boot strap â€” so
   // gate recovery on the non-strap Down key (GPIO7) to avoid a stuck-in-recovery loop.
   const auto recoveryButton = (BoardConfig::isX4Pro() || BoardConfig::isX4Classic()) ? MappedInputManager::Button::Down
                                                                                      : MappedInputManager::Button::Up;
@@ -1089,7 +1089,7 @@ void setup() {
     // Back out of the WiFi rows and the user is where they left off, not on Home.
     activityManager.goToSettings(SettingsSection::Network);
   } else if (resume == BootResume::Silent) {
-    // target == home (or reader with no open book): land on home — don't fall
+    // target == home (or reader with no open book): land on home â€” don't fall
     // through to the sleep-wake "resume reader" logic, which fires on stale
     // openEpubPath + lastSleepFromReader from a prior session.
     activityManager.goHome();
@@ -1409,7 +1409,7 @@ void loop() {
   }
 
   // With a double-click action and SLEEP, a press still within the click window is a
-  // double-click candidate — let it be released and evaluated above instead
+  // double-click candidate â€” let it be released and evaluated above instead
   // of sleeping on button-down.
   const bool awaitingClickWindow = powerDoubleClickEnabled &&
                                    SETTINGS.shortPwrBtn == CrossPointSettings::SHORT_PWRBTN::SLEEP &&

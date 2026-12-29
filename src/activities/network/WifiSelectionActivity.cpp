@@ -6,6 +6,7 @@
 #include <Logging.h>
 #include <TrustedTime.h>
 #include <WiFi.h>
+#include "network/WifiRadioTune.h"
 #include <esp_mac.h>
 
 #include <algorithm>
@@ -16,7 +17,6 @@
 #include "activities/util/KeyboardEntryActivity.h"
 #include "components/UITheme.h"
 #include "fontIds.h"
-#include "network/WifiRadioTune.h"
 #include "util/PluginEvents.h"
 
 namespace fui = freeink::ui;
@@ -201,7 +201,7 @@ void WifiSelectionActivity::processWifiScanResults() {
     return;
   }
 
-  // Scan complete, process results — deduplicate in-place, keeping strongest signal
+  // Scan complete, process results â€” deduplicate in-place, keeping strongest signal
   networks.clear();
   networks.reserve(scanResult);
 
